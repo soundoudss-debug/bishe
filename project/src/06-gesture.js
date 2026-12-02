@@ -1,4 +1,7 @@
 // ========== 手势识别 ==========
+// 新规则（手心正对镜头）：
+//   Do 五指张开 | Re 单拇指 | Mi 单食指 | Fa 单中指 | Sol 单无名指 | La 单小指 | Si 拇指+食指
+//   握拳 = 复位态（不发声）；每奏一音后必须先握拳复位才能奏下一音。
 const videoEl = document.getElementById('video');
 const statusEl = document.getElementById('status');
 const warningEl = document.getElementById('gesture-warning');
@@ -38,6 +41,8 @@ function isFist(lm) {
     const allFolded = [[8,6], [12,10], [16,14], [20,18]]
         .every(([tip, pip]) => dist3d(lm[tip], wrist) < dist3d(lm[pip], wrist));
     const thumbTucked = dist3d(lm[4], lm[6]) < palmWidth * CONFIG.gesture.thumbSeparateRatio;
+    // 握拳瞬间清空四指迟滞状态，保证复位后下一音从"进入门槛"干净判定，无状态残留
+    if (allFolded && thumbTucked) resetFingerHeld();
     return allFolded && thumbTucked;
 }
 
@@ -53,21 +58,14 @@ function angleAtJoint(mcp, pip, dip) {
     return Math.acos(cos) * 180 / Math.PI;
 }
 
-// 单根手指是否伸展：三指标确认，任一成立即算伸出
-// ①指尖到腕距离比 ②手指拉直度 ③PIP 关节夹角，阈值均在 CONFIG.gesture 中
-function fingerExtended(lm, tip, dip, pip, mcp) {
-    const wrist = lm[0];
-    const g = CONFIG.gesture;
-    const ratioWrist = dist3d(lm[tip], wrist) / dist3d(lm[pip], wrist);
-    const straight = dist3d(lm[tip], mcp) > dist3d(lm[pip], mcp) * g.fingerStraightRatio;
-    const jointAngle = angleAtJoint(lm[mcp], lm[pip], lm[dip]);
-    return ratioWrist > g.fingerWristRatio || straight || jointAngle > g.fingerJointAngle;
+// 四指的迟滞状态：记录上一帧每根手指是否伸出，实现双门槛、防临界横跳
+const fingerHeld = { index: false, middle: false, ring: false, pinky: false };
+
+function resetFingerHeld() {
+    Object.keys(fingerHeld).forEach(k => { fingerHeld[k] = false; });
 }
 
-// 无名指/小指的迟滞状态：记录上一帧该指是否伸出，实现双门槛、防临界横跳
-const fingerHeld = { ring: false, pinky: false };
-
-// 带独立阈值与迟滞的单指判定（仅无名指、小指使用）
+// 带独立阈值与迟滞的单指判定（四指均使用，参数组在 CONFIG.gesture 中按指配置）
 function fingerExtendedHysteresis(lm, tip, dip, pip, mcp, params, heldKey) {
     const wrist = lm[0];
     const ratio = dist3d(lm[tip], wrist) / dist3d(lm[pip], wrist);
@@ -86,7 +84,7 @@ function fingerExtendedHysteresis(lm, tip, dip, pip, mcp, params, heldKey) {
     return held;
 }
 
-// 拇指是否收拢（Mi-Si 各姿势与拳头均要求拇指收拢）
+// 拇指是否收拢（Mi-Fa-Sol-La 各姿势与拳头均要求拇指收拢）
 // 与 isThumbOnly 采用同一组阈值、严格互斥：拇指贴食指即判收拢
 function isThumbFolded(lm) {
     const wrist = lm[0];
@@ -97,23 +95,38 @@ function isThumbFolded(lm) {
     return nearPalm || nearIndex;
 }
 
-// 基于四指（食指/中指/无名指/小指）伸展组合的精细分类
+// Si：拇指外展 + 食指伸出，中指/无名指/小指三指收拢。
+// 与 Re（四指全收）靠"食指是否伸出"互斥，与 Mi（拇指收拢）靠拇指阈值互斥。
+function isThumbIndex(lm) {
+    const wrist = lm[0];
+    const palmWidth = dist3d(lm[5], lm[17]);
+    const restFolded = [[12,10], [16,14], [20,18]]
+        .every(([tip, pip]) => dist3d(lm[tip], wrist) < dist3d(lm[pip], wrist));
+    const thumbOut =
+        dist3d(lm[4], wrist) > dist3d(lm[2], wrist) * CONFIG.gesture.thumbOutWristRatio &&
+        dist3d(lm[4], lm[5]) > palmWidth * CONFIG.gesture.thumbOutPalmRatio &&
+        dist3d(lm[4], lm[6]) > palmWidth * CONFIG.gesture.thumbSeparateRatio;
+    const indexOut =
+        fingerExtendedHysteresis(lm, 8, 7, 6, 5, CONFIG.gesture.index, 'index');
+    return restFolded && thumbOut && indexOut;
+}
+
+// 基于四指（食指/中指/无名指/小指）伸展组合的精细分类：
+// 新规则只接受"恰好一根手指"的单指姿势，其余组合一律 none（过渡帧不发声，防误判）
 function classifyFingerCombo(lm) {
     if (!isThumbFolded(lm)) return 'none';
     const key = [
-        fingerExtended(lm, 8, 7, 6, 5),                                  // 食指：原判定
-        fingerExtended(lm, 12, 11, 10, 9),                               // 中指：原判定
-        fingerExtendedHysteresis(lm, 16, 15, 14, 13, CONFIG.gesture.ring, 'ring'),  // 无名指：独立+迟滞
-        fingerExtendedHysteresis(lm, 20, 19, 18, 17, CONFIG.gesture.pinky, 'pinky') // 小指：独立+迟滞
+        fingerExtendedHysteresis(lm, 8, 7, 6, 5, CONFIG.gesture.index, 'index'),       // 食指
+        fingerExtendedHysteresis(lm, 12, 11, 10, 9, CONFIG.gesture.middle, 'middle'),  // 中指
+        fingerExtendedHysteresis(lm, 16, 15, 14, 13, CONFIG.gesture.ring, 'ring'),    // 无名指
+        fingerExtendedHysteresis(lm, 20, 19, 18, 17, CONFIG.gesture.pinky, 'pinky')   // 小指
     ].map(v => v ? 1 : 0).join('');
     const map = {
         '1000': 'mi',
-        '1100': 'fa',
-        '1110': 'sol',
-        '1111': 'la',
-        '0001': 'si',
+        '0100': 'fa',
+        '0010': 'sol',
+        '0001': 'la',
         '0000': 'fist'
     };
     return map[key] || 'none';
 }
-

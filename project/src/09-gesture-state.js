@@ -42,11 +42,12 @@ function onResults(results) {
     // 手在画面：若正处于离开宽限，立即取消宽限，保持原音不停
     if (handLostTimer) { clearTimeout(handLostTimer); handLostTimer = null; }
 
-    // 分类顺序：Do → 拳头（优先于 Re，防握拳误判）→ Re → 其余组合
+    // 分类顺序：Do → 拳头（优先于 Re，防握拳误判）→ Re → Si（拇指+食指）→ 单指组合
     let raw = 'none';
     if (isOpenPalm(landmarks)) raw = 'do';
     else if (isFist(landmarks)) raw = 'fist';
     else if (isThumbOnly(landmarks)) raw = 're';
+    else if (isThumbIndex(landmarks)) raw = 'si';
     else raw = classifyFingerCombo(landmarks);
 
     // 握拳复位门控：未复位（armed=false）时，只拦截"新出现的"音符；

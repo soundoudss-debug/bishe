@@ -9,7 +9,7 @@
     <!-- 启动界面 -->
     <div id="start-screen">
         <h1>手势音乐可视化 Demo</h1>
-        <p>手心正对摄像头：Do-五指 · Re-拇指 · Mi-食指 · Fa-食中指 · Sol-三指 · La-四指 · Si-小指<br>
+        <p>手心正对摄像头：Do-五指 · Re-拇指 · Mi-食指 · Fa-中指 · Sol-无名指 · La-小指 · Si-拇指+食指<br>
            每奏一音后先握拳复位，再奏下一音　|　探索 Explore · 学习 Learn · 创作 Create</p>
         <button id="start-btn">启动摄像头</button>
     </div>
@@ -34,7 +34,7 @@
     <div id="gesture-warning">未识别到有效手势</div>
 
     <!-- 底部提示 -->
-    <div id="hint">Do-五指 · Re-拇指 · Mi-食指 · Fa-食中指 · Sol-三指 · La-四指 · Si-小指　|　每音后先握拳复位</div>
+    <div id="hint">Do-五指 · Re-拇指 · Mi-食指 · Fa-中指 · Sol-无名指 · La-小指 · Si-拇指+食指　|　每音后先握拳复位</div>
 
     <!-- 手势示范小动画 -->
     <div id="gesture-demo-label">手心正对摄像头做手势</div>
@@ -42,10 +42,10 @@
         <img class="show" src="../assets/gesture-do.png" alt="Do 五指张开">
         <img src="../assets/gesture-re.png" alt="Re 伸拇指">
         <img src="../assets/gesture-mi.png" alt="Mi 伸食指">
-        <img src="../assets/gesture-fa.png" alt="Fa 食指中指伸出">
-        <img src="../assets/gesture-sol.png" alt="Sol 食指中指无名指三指">
-        <img src="../assets/gesture-la.png" alt="La 四指伸出">
-        <img src="../assets/gesture-si.png" alt="Si 伸小指">
+        <img src="../assets/gesture-fa.png" alt="Fa 伸中指">
+        <img src="../assets/gesture-sol.png" alt="Sol 伸无名指">
+        <img src="../assets/gesture-la.png" alt="La 伸小指">
+        <img src="../assets/gesture-si.png" alt="Si 拇指加食指">
         <div id="gd-caption">Do-五指</div>
     </div>
 
@@ -76,10 +76,10 @@
     </div>
 
     <!-- MediaPipe 手势识别 -->
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <!-- Tone.js 音频 -->
-    <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/tone@14.8.49/build/Tone.js" crossorigin="anonymous"></script>
     <!-- Three.js（经典全局构建，等价替代原 importmap + import） -->
     <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
 

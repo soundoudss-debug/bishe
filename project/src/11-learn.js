@@ -3,8 +3,8 @@
 const SEQUENCE = ['do','re','mi','fa','sol','la','si','do'];
 const NUM = { do: '1', re: '2', mi: '3', fa: '4', sol: '5', la: '6', si: '7' };
 const RULE_TEXT = {
-    do: 'Do-五指', re: 'Re-拇指', mi: 'Mi-食指', fa: 'Fa-食中指',
-    sol: 'Sol-三指', la: 'La-四指', si: 'Si-小指'
+    do: 'Do-五指', re: 'Re-拇指', mi: 'Mi-食指', fa: 'Fa-中指',
+    sol: 'Sol-无名指', la: 'La-小指', si: 'Si-拇指+食指'
 };
 const cardsEl = document.getElementById('score-cards');
 const learnStatusEl = document.getElementById('learn-status');

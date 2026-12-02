@@ -1,14 +1,38 @@
 // ========== START BUTTON (instrumented) ==========
 window.__boot = [];
 const bootLog = (m) => { window.__boot.push(String(m)); };
+
+// 可靠打开摄像头：先枚举设备、优先选物理摄像头（排除虚拟摄像头），用 ideal 而非 exact
+// 约束——多虚拟摄像头共存时，裸调用会卡在默认设备解析、exact 会报 OverconstrainedError。
+async function openCamera() {
+    const timeout = (ms) => new Promise((_, rej) =>
+        setTimeout(() => rej(new Error('摄像头打开超时（' + ms + 'ms）')), ms));
+    const task = (async () => {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const cams = devices.filter(d => d.kind === 'videoinput');
+        if (cams.length) {
+            // 优先物理摄像头：标签含 Virtual/OBS/Idol/Webcast/虚拟 的都是虚拟设备，排到后面
+            const physical = cams.find(d => !/virtual|obs|idol|webcast|虚拟/i.test(d.label)) || cams[0];
+            try {
+                return await navigator.mediaDevices.getUserMedia({
+                    video: { deviceId: physical.deviceId, width: { ideal: 640 }, height: { ideal: 480 } },
+                    audio: false
+                });
+            } catch (e) {
+                console.warn('首选摄像头打开失败，回退默认设备：', e.name, e.message);
+            }
+        }
+        return navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    })();
+    return Promise.race([task, timeout(15000)]);
+}
+
 document.getElementById('start-btn').addEventListener('click', async () => {
     bootLog('click fired');
     Tone.start().then(() => bootLog('tone ok')).catch(e => bootLog('tone err ' + e.message));
     try {
         bootLog('before getUserMedia');
-        const gum = navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-        const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('getUserMedia timeout')), 6000));
-        const stream = await Promise.race([gum, timer]);
+        const stream = await openCamera();
         bootLog('got stream');
         videoEl.srcObject = stream;
         await videoEl.play();
@@ -31,7 +55,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         initRecorder();
 
         const hands = new Hands({
-            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            locateFile: (file) => `https://unpkg.com/@mediapipe/hands/${file}`
         });
         hands.setOptions({
             maxNumHands: 1,

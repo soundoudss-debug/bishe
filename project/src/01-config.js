@@ -13,20 +13,32 @@ const CONFIG = {
     spreadAmount: 0.35,       // 奏音时球张开的幅度：调大张开更夸张
     smoothSpeed: 0.04,        // 画面平滑强度：调大变化更快更利落，调小更缓慢柔和
 
-    // ----- 手势识别参数（数值保持与原硬编码一致，仅集中管理）-----
+    // ----- 手势识别参数（新规则：Do五指 / Re拇指 / Mi食指 / Fa中指 / Sol无名指 / La小指 / Si拇指+食指，握拳复位）-----
     gesture: {
         // Do 五指张开
         openPalmFingerRatio: 1.05, // Do 四指距离比：指尖到腕需 > 指根×此值；调大要求手指更直更严格，调小更容易判 Do
         openPalmThumbRatio: 0.95,  // Do 拇指张开阈值（倍掌宽）：调大要求拇指张得更开
-        // Re 单拇指
-        thumbOutWristRatio: 1.1,   // Re 拇指外展：拇指尖到腕需 > 拇指根×此值；调大 Re 更严格
-        thumbOutPalmRatio: 0.55,   // Re 拇指离掌宽比例：调大要求拇指离手掌更远
-        thumbSeparateRatio: 0.6,   // Re 拇指与食指分离（倍掌宽）：调大更能区分握拳，调小握拳更易误判成 Re
-        // 单指是否伸出（Mi/Fa/Sol/La/Si 共用）
-        fingerWristRatio: 1.02,    // 指尖到腕距离比：调小更容易算伸出（但可能误判），调大更严格
-        fingerStraightRatio: 1.15, // 手指拉直度：调小微弯也算伸出，调大要求更直
-        fingerJointAngle: 150,     // 关节角度大于此值算伸直：调小更容忍弯曲，调大要求更直
-        // 无名指独立阈值（更宽松）+ 迟滞双门槛：On=收起→伸出，Off=伸出→收回，两值之间不翻转
+        // Re 单拇指、Si 拇指+食指共用的拇指外展阈值
+        thumbOutWristRatio: 1.1,   // 拇指外展：拇指尖到腕需 > 拇指根×此值；调大 Re/Si 更严格
+        thumbOutPalmRatio: 0.55,   // 拇指离掌宽比例：调大要求拇指离手掌更远
+        thumbSeparateRatio: 0.6,   // 拇指与食指分离（倍掌宽）：调大更能区分握拳，调小握拳更易误判成 Re
+        // 食指独立阈值（Mi 单食指、Si 中的食指）+ 迟滞双门槛：On=收起→伸出，Off=伸出→收回，两值之间不翻转
+        index: {
+            wristOn: 1.02,         // 进入伸出的距离比门槛：调小更容易判伸出
+            wristOff: 0.97,        // 收回的距离比门槛（低于 On 形成缓冲带）：调大更容易收回
+            straightRatio: 1.15,   // 拉直度门槛：调小微弯也算伸出
+            angleOn: 150,          // 进入伸出的关节角门槛
+            angleOff: 135          // 收回的关节角门槛
+        },
+        // 中指独立阈值（Fa 单中指）
+        middle: {
+            wristOn: 1.02,
+            wristOff: 0.97,
+            straightRatio: 1.15,
+            angleOn: 150,
+            angleOff: 135
+        },
+        // 无名指独立阈值（Sol 单无名指，天生较弱，阈值更宽松）
         ring: {
             wristOn: 1.0,          // 进入伸出的距离比门槛：调小更容易判伸出
             wristOff: 0.95,        // 收回的距离比门槛（低于 On 形成缓冲带）：调大更容易收回
@@ -34,7 +46,7 @@ const CONFIG = {
             angleOn: 145,          // 进入伸出的关节角门槛
             angleOff: 130          // 收回的关节角门槛
         },
-        // 小指独立阈值（最短最弱，最宽松）
+        // 小指独立阈值（La 单小指，最短最弱，最宽松）
         pinky: {
             wristOn: 0.98,
             wristOff: 0.92,
