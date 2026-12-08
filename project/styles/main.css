@@ -167,13 +167,62 @@
 
         #create-panel {
             position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-            z-index: 15; width: 440px;
+            z-index: 15; width: 480px; max-height: 78vh;
+            overflow-y: auto;
             border-radius: 18px; padding: 15px 20px 13px;
             background: rgba(18,18,22,.74); border: 1px solid rgba(255,255,255,.14);
             backdrop-filter: blur(10px);
             box-shadow: 0 10px 40px rgba(0,0,0,.55);
             color: #fff;
         }
+        #create-panel::-webkit-scrollbar { width: 6px; }
+        #create-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+
+        /* 标题命名输入框 */
+        #rec-title-row { margin-bottom: 11px; }
+        #title-input {
+            width: 100%; padding: 9px 13px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,.2);
+            background: rgba(255,255,255,.07); color: #fff;
+            font-size: 13px; outline: none; transition: border-color .2s;
+        }
+        #title-input::placeholder { color: rgba(255,255,255,.35); }
+        #title-input:focus { border-color: rgba(90,130,220,.8); }
+
+        /* 工具行：导入 / 发布 */
+        #rec-tool-row { display: flex; gap: 10px; margin-top: 10px; }
+        .tbtn {
+            flex: 1; padding: 8px 0; border-radius: 999px; font-size: 12px;
+            cursor: pointer; letter-spacing: .5px; color: rgba(255,255,255,.85);
+            border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06);
+            transition: .2s;
+        }
+        .tbtn:hover { background: rgba(255,255,255,.16); }
+
+        /* 作品列表 */
+        #works-list { margin-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+        .work-empty {
+            font-size: 12px; text-align: center; color: rgba(255,255,255,.35);
+            padding: 14px 0; border: 1px dashed rgba(255,255,255,.15); border-radius: 12px;
+        }
+        .work-item {
+            border: 1px solid rgba(255,255,255,.12); border-radius: 13px;
+            padding: 11px 13px; background: rgba(255,255,255,.04); transition: .2s;
+        }
+        .work-item.active { border-color: rgba(52,199,89,.7); background: rgba(52,199,89,.08); }
+        .work-meta { margin-bottom: 9px; }
+        .work-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.9); }
+        .work-sub { margin-top: 3px; font-size: 11px; color: rgba(255,255,255,.45); }
+        .work-ops { display: flex; gap: 6px; flex-wrap: wrap; }
+        .work-btn {
+            flex: 1; min-width: 52px; padding: 6px 0; border-radius: 999px;
+            font-size: 11px; cursor: pointer; color: rgba(255,255,255,.85);
+            border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+            transition: .18s;
+        }
+        .work-btn:hover { background: rgba(255,255,255,.18); }
+        .work-btn.play { color: #8ff0b0; border-color: rgba(52,199,89,.5); }
+        .work-btn.delete { color: #ff9a9a; border-color: rgba(255,90,90,.45); }
         #rec-status-row {
             display: flex; align-items: center; gap: 10px;
             margin-bottom: 12px; font-size: 13px; letter-spacing: .5px;

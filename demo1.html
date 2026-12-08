@@ -173,13 +173,55 @@
 
         #create-panel {
             position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
-            z-index: 15; width: 440px;
+            z-index: 15; width: 480px; max-height: 78vh; overflow-y: auto;
             border-radius: 18px; padding: 15px 20px 13px;
             background: rgba(18,18,22,.74); border: 1px solid rgba(255,255,255,.14);
             backdrop-filter: blur(10px);
             box-shadow: 0 10px 40px rgba(0,0,0,.55);
             color: #fff;
         }
+        #create-panel::-webkit-scrollbar { width: 6px; }
+        #create-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+        #rec-title-row { margin-bottom: 11px; }
+        #title-input {
+            width: 100%; padding: 9px 13px; border-radius: 10px;
+            border: 1px solid rgba(255,255,255,.2);
+            background: rgba(255,255,255,.07); color: #fff;
+            font-size: 13px; outline: none; transition: border-color .2s;
+        }
+        #title-input::placeholder { color: rgba(255,255,255,.35); }
+        #title-input:focus { border-color: rgba(90,130,220,.8); }
+        #rec-tool-row { display: flex; gap: 10px; margin-top: 10px; }
+        .tbtn {
+            flex: 1; padding: 8px 0; border-radius: 999px; font-size: 12px;
+            cursor: pointer; letter-spacing: .5px; color: rgba(255,255,255,.85);
+            border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06);
+            transition: .2s;
+        }
+        .tbtn:hover { background: rgba(255,255,255,.16); }
+        #works-list { margin-top: 12px; display: flex; flex-direction: column; gap: 9px; }
+        .work-empty {
+            font-size: 12px; text-align: center; color: rgba(255,255,255,.35);
+            padding: 14px 0; border: 1px dashed rgba(255,255,255,.15); border-radius: 12px;
+        }
+        .work-item {
+            border: 1px solid rgba(255,255,255,.12); border-radius: 13px;
+            padding: 11px 13px; background: rgba(255,255,255,.04); transition: .2s;
+        }
+        .work-item.active { border-color: rgba(52,199,89,.7); background: rgba(52,199,89,.08); }
+        .work-meta { margin-bottom: 9px; }
+        .work-title { font-size: 13px; font-weight: 600; color: rgba(255,255,255,.9); }
+        .work-sub { margin-top: 3px; font-size: 11px; color: rgba(255,255,255,.45); }
+        .work-ops { display: flex; gap: 6px; flex-wrap: wrap; }
+        .work-btn {
+            flex: 1; min-width: 52px; padding: 6px 0; border-radius: 999px;
+            font-size: 11px; cursor: pointer; color: rgba(255,255,255,.85);
+            border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06);
+            transition: .18s;
+        }
+        .work-btn:hover { background: rgba(255,255,255,.18); }
+        .work-btn.play { color: #8ff0b0; border-color: rgba(52,199,89,.5); }
+        .work-btn.delete { color: #ff9a9a; border-color: rgba(255,90,90,.45); }
         #rec-status-row {
             display: flex; align-items: center; gap: 10px;
             margin-bottom: 12px; font-size: 13px; letter-spacing: .5px;
@@ -276,20 +318,29 @@
         </div>
     </div>
 
-    <!-- 创作模式：录制控制台 -->
+    <!-- 创作模式：录制控制台 + 作品库 -->
     <div id="create-panel">
         <div id="rec-status-row">
             <span id="rec-dot"></span>
             <span id="rec-state-text">待机</span>
             <span id="rec-time">00:00.0</span>
         </div>
+        <div id="rec-title-row">
+            <input id="title-input" type="text" placeholder="给作品命名（可留空）" maxlength="40">
+        </div>
         <div id="rec-btns">
             <button id="rec-btn"   class="rbtn rec">录制</button>
             <button id="pause-btn" class="rbtn pause" disabled>暂停</button>
             <button id="stop-btn"  class="rbtn stop" disabled>停止录制</button>
-            <button id="play-btn"  class="rbtn play" disabled>播放</button>
+            <button id="play-btn"  class="rbtn play" disabled>快速播放</button>
         </div>
-        <div id="rec-seg-info">尚无录制片段</div>
+        <div id="rec-tool-row">
+            <button id="import-btn" class="tbtn">导入 JSON</button>
+            <input id="import-file" type="file" accept="application/json,.json" hidden>
+            <button id="publish-btn" class="tbtn">发布到社区</button>
+        </div>
+        <div id="rec-seg-info">尚无作品</div>
+        <div id="works-list"></div>
     </div>
 
     <!-- MediaPipe 手势识别 -->
@@ -643,14 +694,14 @@ function setActiveNote(note) {
         }
     }
 
-    // 录制事件（仅在真正录制中写入；暂停期间不记录，与 MediaRecorder.pause 语义一致）
+    // 事件录制（仅在真正录制中写入；暂停期间不记录）
     if (note === null) {
-        logRecEvent('release');
+        capRelease();
     } else if (prev === null) {
-        logRecEvent('attack', note);
+        capAttack(note);
     } else {
-        logRecEvent('release');
-        logRecEvent('attack', note);
+        capRelease();
+        capAttack(note);
     }
 
     setVisualNote(note);
@@ -847,7 +898,104 @@ document.getElementById('reset-btn').addEventListener('click', () => {
     if (synth) startPracticeUI();
 });
 
-// ========== 创作模式：录制 / 暂停 / 停止 / 回放 ==========
+// ========== 作品存储层（IndexedDB）与数据格式常量 ==========
+const WORK_FORMAT = {
+    VERSION: 1,
+    DEFAULT_TIMBRE: 'triangle-synth',
+    DEFAULT_VISUAL_THEME: 'default',
+    DB_NAME: 'gesture-music-db',
+    DB_VERSION: 1,
+    STORE: 'works'
+};
+
+const WorksStore = (function () {
+    let dbPromise = null;
+    function openDB() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve, reject) => {
+            const req = indexedDB.open(WORK_FORMAT.DB_NAME, WORK_FORMAT.DB_VERSION);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(WORK_FORMAT.STORE)) {
+                    db.createObjectStore(WORK_FORMAT.STORE, { keyPath: 'id' });
+                }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+        return dbPromise;
+    }
+    function store(mode) {
+        return openDB().then(db =>
+            db.transaction(WORK_FORMAT.STORE, mode).objectStore(WORK_FORMAT.STORE));
+    }
+    function asPromise(request) {
+        return new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
+    return {
+        getAll() {
+            return store('readonly').then(s => asPromise(s.getAll()))
+                .then(list => list.sort((a, b) => b.updatedAt - a.updatedAt));
+        },
+        get(id) { return store('readonly').then(s => asPromise(s.get(id))); },
+        put(work) { return store('readwrite').then(s => asPromise(s.put(work))); },
+        remove(id) { return store('readwrite').then(s => asPromise(s.delete(id))); }
+    };
+})();
+
+function genWorkId() {
+    return 'w_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+}
+
+function createEmptyWork(title) {
+    const now = Date.now();
+    return {
+        formatVersion: WORK_FORMAT.VERSION,
+        id: genWorkId(),
+        title: title || ('未命名作品 ' + new Date(now).toLocaleString()),
+        createdAt: now,
+        updatedAt: now,
+        timbre: WORK_FORMAT.DEFAULT_TIMBRE,
+        visualTheme: WORK_FORMAT.DEFAULT_VISUAL_THEME,
+        durationMs: 0,
+        notes: []
+    };
+}
+
+function normalizeWork(raw) {
+    if (!raw || typeof raw !== 'object') throw new Error('不是有效的作品对象');
+    const src = Array.isArray(raw.notes) ? raw.notes : [];
+    const cleanNotes = [];
+    for (const n of src) {
+        if (!n || !NOTE_STYLES[n.note]) continue;
+        const start = Number(n.startMs);
+        const end = Number(n.endMs);
+        if (!isFinite(start) || !isFinite(end) || end < start) continue;
+        cleanNotes.push({
+            note: n.note,
+            startMs: Math.max(0, Math.round(start)),
+            endMs: Math.max(0, Math.round(end))
+        });
+    }
+    cleanNotes.sort((a, b) => a.startMs - b.startMs);
+    const now = Date.now();
+    return {
+        formatVersion: WORK_FORMAT.VERSION,
+        id: typeof raw.id === 'string' && raw.id ? raw.id : genWorkId(),
+        title: typeof raw.title === 'string' && raw.title ? raw.title : '导入的作品',
+        createdAt: isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : now,
+        updatedAt: now,
+        timbre: typeof raw.timbre === 'string' ? raw.timbre : WORK_FORMAT.DEFAULT_TIMBRE,
+        visualTheme: typeof raw.visualTheme === 'string' ? raw.visualTheme : WORK_FORMAT.DEFAULT_VISUAL_THEME,
+        durationMs: cleanNotes.length ? Math.max(...cleanNotes.map(n => n.endMs)) : 0,
+        notes: cleanNotes
+    };
+}
+
+// ========== 创作模式：事件录制 / 精确回放 / 作品管理 ==========
 const recBtn     = document.getElementById('rec-btn');
 const pauseBtn   = document.getElementById('pause-btn');
 const stopBtn    = document.getElementById('stop-btn');
@@ -856,23 +1004,24 @@ const recDot     = document.getElementById('rec-dot');
 const recStateTx = document.getElementById('rec-state-text');
 const recTimeEl  = document.getElementById('rec-time');
 const segInfoEl  = document.getElementById('rec-seg-info');
+const titleInput = document.getElementById('title-input');
+const worksListEl= document.getElementById('works-list');
+const importBtn  = document.getElementById('import-btn');
+const importFile = document.getElementById('import-file');
+const publishBtn = document.getElementById('publish-btn');
 
-let mediaDest = null;       // 合成器内录目标（MediaStreamAudioDestinationNode）
-let recorder = null;        // MediaRecorder
-let pauseSupported = false;
-
-let recState = 'idle';      // idle | recording | paused（UI 与底层状态双重守卫）
-let playState = 'idle';     // idle | playing
-let recChunks = [];
-let recEvents = [];         // 音符事件时间轴：{ t, type:'attack'|'release', note }
-let recBaseMs = 0;          // 已确认的有效录制时长（暂停时刻累加）
-let recSegStart = 0;        // 本次连续录制段起点
+let recState = 'idle';
+let playState = 'idle';
+let recBaseMs = 0;
+let recSegStart = 0;
 let recTick = null;
-const recordings = [];      // 录制片段临时保存在应用状态中
-let lastSegment = null;
 
-let playAudio = null;
-let playIv = null;
+let capNotes = [];
+let capOpen = null;
+let rereadTargetId = null;
+
+let playTimer = null;
+let currentWorkId = null;
 
 function fmtTime(ms) {
     const t = Math.max(0, ms / 1000);
@@ -887,70 +1036,36 @@ function segInfo(text, isError) {
     segInfoEl.classList.toggle('error', !!isError);
 }
 
-// 当前有效录制时间（自动扣除暂停区间，作为计时与事件时间戳的单一真值）
 function recNow() {
     return recState === 'recording'
         ? recBaseMs + (performance.now() - recSegStart)
         : recBaseMs;
 }
 
-function logRecEvent(type, note) {
+// 事件录制：起音 / 释音
+function capAttack(note) {
     if (recState !== 'recording') return;
-    recEvents.push({ t: recNow(), type, note: note || null });
+    if (capOpen) capRelease();
+    capOpen = { note: note, startMs: recNow() };
 }
 
-// 录音器初始化（在音频上下文启动后调用）
-function initRecorder() {
-    if (recorder) return;
-    if (typeof MediaRecorder === 'undefined') {
-        segInfo('当前浏览器不支持 MediaRecorder 录音 API', true);
-        recBtn.disabled = true;
-        return;
+function capRelease() {
+    if (recState !== 'recording' || !capOpen) return;
+    const endMs = recNow();
+    if (endMs > capOpen.startMs) {
+        capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: endMs });
     }
-    pauseSupported = typeof MediaRecorder.prototype.pause === 'function';
-
-    let mime;
-    for (const candidate of ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']) {
-        if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(candidate)) {
-            mime = candidate; break;
-        }
-    }
-    try {
-        recorder = new MediaRecorder(mediaDest.stream, mime ? { mimeType: mime } : undefined);
-    } catch (err) {
-        segInfo('录音初始化失败：' + err.message, true);
-        recBtn.disabled = true;
-        return;
-    }
-
-    recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) recChunks.push(e.data);
-    };
-    recorder.onstop = onRecorderStopped;
-    recorder.onerror = (e) => {
-        segInfo('录音出错：' + ((e.error && e.error.name) || '未知错误'), true);
-    };
-    updateRecUI();
+    capOpen = null;
 }
 
 function startRecording() {
-    if (!recorder || recState !== 'idle' || playState !== 'idle') return;
-
-    recChunks = [];
-    recEvents = [];
+    if (recState !== 'idle' || playState !== 'idle') return;
+    capNotes = [];
+    capOpen = null;
     recBaseMs = 0;
     recSegStart = performance.now();
     recTimeEl.textContent = '00:00.0';
-
-    // 录制开始瞬间若音符正在响，补记一个 attack，保证回放头尾完整
-    if (activeNote) recEvents.push({ t: 0, type: 'attack', note: activeNote });
-
-    try {
-        recorder.start(250);   // 每 250ms 切片
-    } catch (err) {
-        segInfo('启动录音失败：' + err.message, true);
-        return;
-    }
+    if (activeNote) capOpen = { note: activeNote, startMs: 0 };
     recState = 'recording';
     recTick = setInterval(() => { recTimeEl.textContent = fmtTime(recNow()); }, 100);
     segInfo('录制中…用七个手势演奏，每音后握拳复位，可随时暂停');
@@ -958,23 +1073,17 @@ function startRecording() {
 }
 
 function togglePause() {
-    if (!recorder) return;
-    if (recState === 'recording' && recorder.state === 'recording') {
-        if (!pauseSupported) {
-            segInfo('当前浏览器不支持暂停录音，请直接停止并保存', true);
-            return;
-        }
-        try { recorder.pause(); } catch (err) {
-            segInfo('暂停失败：' + err.message, true); return;
+    if (recState === 'recording') {
+        if (capOpen) {
+            const endMs = recNow();
+            if (endMs > capOpen.startMs) capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: endMs });
+            capOpen = null;
         }
         recBaseMs += performance.now() - recSegStart;
         recState = 'paused';
         clearInterval(recTick);
         segInfo('已暂停 — 点击「继续」恢复录制');
-    } else if (recState === 'paused' && recorder.state === 'paused') {
-        try { recorder.resume(); } catch (err) {
-            segInfo('继续失败：' + err.message, true); return;
-        }
+    } else if (recState === 'paused') {
         recSegStart = performance.now();
         recState = 'recording';
         recTick = setInterval(() => { recTimeEl.textContent = fmtTime(recNow()); }, 100);
@@ -984,118 +1093,249 @@ function togglePause() {
 }
 
 function stopRecording() {
-    if (!recorder || recState === 'idle') return;
-    if (recState === 'recording' && recorder.state === 'recording') {
-        recBaseMs += performance.now() - recSegStart;
+    if (recState === 'idle') return;
+    if (recState === 'recording') recBaseMs += performance.now() - recSegStart;
+    if (capOpen) {
+        if (recBaseMs > capOpen.startMs) capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: recBaseMs });
+        capOpen = null;
     }
     clearInterval(recTick);
     recTick = null;
     recState = 'idle';
     recTimeEl.textContent = '00:00.0';
-    try {
-        if (recorder.state !== 'inactive') recorder.stop();
-    } catch (err) {
-        segInfo('停止录音失败：' + err.message, true);
-    }
+    persistRecording(recBaseMs);
     updateRecUI();
 }
 
-// MediaRecorder 停止后：组装 Blob，作为离散片段保存到应用状态
-function onRecorderStopped() {
-    const duration = recBaseMs;
-    if (!recChunks.length) {
-        segInfo('没有录制到内容，该片段未保存', true);
-        updateRecUI();
+function persistRecording(durationMs) {
+    if (!capNotes.length) {
+        segInfo('没有录制到有效音符，作品未保存', true);
         return;
     }
-    const type = recorder.mimeType || 'audio/webm';
-    const blob = new Blob(recChunks, { type });
-    if (blob.size < 200) {
-        segInfo('录制内容过短，该片段未保存', true);
-        updateRecUI();
+    const now = Date.now();
+    if (rereadTargetId) {
+        WorksStore.get(rereadTargetId).then(prev => {
+            const base = prev || createEmptyWork();
+            const updated = Object.assign({}, base, {
+                formatVersion: WORK_FORMAT.VERSION,
+                notes: capNotes.slice(),
+                durationMs: durationMs,
+                updatedAt: now
+            });
+            return WorksStore.put(updated);
+        }).then(() => {
+            segInfo('已重录并替换原作品');
+            rereadTargetId = null;
+            loadWorks();
+        }).catch(err => segInfo('保存失败：' + err.message, true));
         return;
     }
-    const segment = {
-        id: Date.now(),
-        blob,
-        url: URL.createObjectURL(blob),
-        duration,
-        events: recEvents.slice()
-    };
-    recordings.push(segment);
-    lastSegment = segment;
-    segInfo('已保存片段 #' + recordings.length + '（时长 ' + fmtTime(duration) +
-            '），点击「播放」回放最近片段');
-    updateRecUI();
+    const work = createEmptyWork(titleInput.value.trim());
+    work.notes = capNotes.slice();
+    work.durationMs = durationMs;
+    WorksStore.put(work).then(() => {
+        segInfo('已保存作品「' + work.title + '」，时长 ' + fmtTime(durationMs));
+        titleInput.value = '';
+        loadWorks();
+    }).catch(err => segInfo('保存失败：' + err.message, true));
 }
 
-function playLastSegment() {
-    if (!lastSegment || playState === 'playing' || recState !== 'idle') return;
-    const seg = lastSegment;
-
-    setVisualNote(null);
-    const audio = new Audio(seg.url);
-    playAudio = audio;
-    let idx = 0;
-
-    const finish = (msg, isError) => {
-        if (playIv) { clearInterval(playIv); playIv = null; }
-        if (playAudio) { playAudio = null; }
-        setVisualNote(null);
-        playState = 'idle';
-        recTimeEl.textContent = '00:00.0';
-        if (msg) segInfo(msg, isError);
-        updateRecUI();
-    };
-
-    audio.onended = () => finish('回放结束 — 可再次播放或录制新片段');
-    audio.onerror = () => finish('回放失败：音频解码异常', true);
-
+// 精确回放：Web Audio 时钟 + lookahead 调度，不播 Blob、不轮询
+function playWork(work) {
+    if (playState === 'playing' || recState !== 'idle') return;
+    if (!work || !work.notes.length) { segInfo('该作品没有音符，无法播放', true); return; }
+    const ctx = Tone.getContext().rawContext;
+    const startCtx = ctx.currentTime + 0.08;
+    const scheduleAhead = 0.12;
+    const events = [];
+    work.notes.forEach(n => {
+        events.push({ when: startCtx + n.startMs / 1000, type: 'attack', note: n.note });
+        events.push({ when: startCtx + n.endMs / 1000, type: 'release', note: n.note });
+    });
+    events.sort((a, b) => a.when - b.when);
+    let sndIdx = 0;   // 声音消费索引（提前调度，消费更快）
+    let visIdx = 0;   // 画面消费索引（到点才切换）
+    currentWorkId = work.id;
     playState = 'playing';
-    segInfo('回放中…粒子与音符随录音同步');
+    setVisualNote(null);
     updateRecUI();
+    segInfo('回放中…事件驱动声音与画面，与现场演奏一致');
+    playTimer = setInterval(() => {
+        const now = ctx.currentTime;
+        // 声音：在提前窗口内排入 Web Audio，实际发声时刻由硬件在 when 决定
+        const horizon = now + scheduleAhead;
+        while (sndIdx < events.length && events[sndIdx].when <= horizon) {
+            const ev = events[sndIdx++];
+            if (ev.type === 'attack') synth.triggerAttack(NOTE_STYLES[ev.note].pitch, ev.when);
+            else synth.triggerRelease(ev.when);
+        }
+        // 画面：到点才切换，与声音的实际发声时刻对齐
+        while (visIdx < events.length && events[visIdx].when <= now) {
+            const ev = events[visIdx++];
+            setVisualNote(ev.type === 'attack' ? ev.note : null);
+        }
+        const elapsed = Math.max(0, (now - startCtx) * 1000);
+        recTimeEl.textContent = fmtTime(Math.min(elapsed, work.durationMs));
+        if (now >= startCtx + work.durationMs / 1000 + 0.05) {
+            finishPlayback('回放结束 — 可再次播放或录制新作品');
+        }
+    }, 25);
+}
 
-    audio.play().then(() => {
-        // 以音频实际播放时间为基准重放音符事件，保证声画同步
-        playIv = setInterval(() => {
-            const t = audio.currentTime * 1000;
-            while (idx < seg.events.length && seg.events[idx].t <= t) {
-                const ev = seg.events[idx++];
-                if (ev.type === 'attack') setVisualNote(ev.note);
-                else setVisualNote(null);
-            }
-            recTimeEl.textContent = fmtTime(t);
-        }, 30);
-    }).catch(err => finish('无法播放录音：' + err.message, true));
+function finishPlayback(msg) {
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    setVisualNote(null);
+    playState = 'idle';
+    currentWorkId = null;
+    recTimeEl.textContent = '00:00.0';
+    if (msg) segInfo(msg);
+    updateRecUI();
+    loadWorks();
 }
 
 function stopPlayback() {
     if (playState !== 'playing') return;
-    if (playIv) { clearInterval(playIv); playIv = null; }
-    if (playAudio) {
-        const a = playAudio; playAudio = null;
-        try { a.pause(); a.currentTime = 0; } catch {}
-    }
+    if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    if (synth) { try { synth.triggerRelease(); } catch (e) {} }
     setVisualNote(null);
     playState = 'idle';
+    currentWorkId = null;
     recTimeEl.textContent = '00:00.0';
     updateRecUI();
+    loadWorks();
 }
 
-// 按钮、状态灯、文案的统一刷新（状态变化的单一出口）
+function mkBtn(label, cls, onClick) {
+    const b = document.createElement('button');
+    b.className = 'work-btn ' + cls;
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+}
+
+function trimSilence(work) {
+    if (!work.notes.length) return;
+    const first = Math.min(...work.notes.map(n => n.startMs));
+    const lastEnd = Math.max(...work.notes.map(n => n.endMs));
+    const notes = work.notes.map(n => ({
+        note: n.note,
+        startMs: n.startMs - first,
+        endMs: n.endMs - first
+    }));
+    const updated = Object.assign({}, work, {
+        notes: notes, durationMs: lastEnd - first, updatedAt: Date.now()
+    });
+    WorksStore.put(updated).then(() => {
+        segInfo('已裁掉开头与结尾空白');
+        loadWorks();
+    }).catch(err => segInfo('裁剪失败：' + err.message, true));
+}
+
+function exportWork(work) {
+    const blob = new Blob([JSON.stringify(work, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = work.title + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    segInfo('已导出「' + work.title + '.json」');
+}
+
+function deleteWork(work) {
+    if (currentWorkId === work.id && playState === 'playing') stopPlayback();
+    WorksStore.remove(work.id).then(() => {
+        segInfo('已删除作品「' + work.title + '」');
+        loadWorks();
+    }).catch(err => segInfo('删除失败：' + err.message, true));
+}
+
+function startReread(work) {
+    if (playState === 'playing') stopPlayback();
+    rereadTargetId = work.id;
+    titleInput.value = '';
+    segInfo('准备重录「' + work.title + '」，点击「录制」开始，停止后自动替换');
+}
+
+function loadWorks() {
+    WorksStore.getAll().then(list => {
+        worksListEl.innerHTML = '';
+        if (!list.length) {
+            const empty = document.createElement('div');
+            empty.className = 'work-empty';
+            empty.textContent = '还没有作品，点击「录制」开始创作';
+            worksListEl.appendChild(empty);
+            return;
+        }
+        list.forEach(w => {
+            const item = document.createElement('div');
+            item.className = 'work-item' + (currentWorkId === w.id ? ' active' : '');
+            const meta = document.createElement('div');
+            meta.className = 'work-meta';
+            const t = document.createElement('div');
+            t.className = 'work-title';
+            t.textContent = w.title;
+            const s = document.createElement('div');
+            s.className = 'work-sub';
+            s.textContent = fmtTime(w.durationMs) + ' · ' + new Date(w.updatedAt).toLocaleString();
+            meta.appendChild(t);
+            meta.appendChild(s);
+            const ops = document.createElement('div');
+            ops.className = 'work-ops';
+            const isPlayingThis = currentWorkId === w.id && playState === 'playing';
+            ops.appendChild(mkBtn(isPlayingThis ? '停止' : '播放', 'play', () => {
+                if (isPlayingThis) stopPlayback(); else playWork(w);
+            }));
+            ops.appendChild(mkBtn('重录', 'reread', () => startReread(w)));
+            ops.appendChild(mkBtn('裁剪', 'trim', () => trimSilence(w)));
+            ops.appendChild(mkBtn('导出', 'export', () => exportWork(w)));
+            ops.appendChild(mkBtn('删除', 'delete', () => deleteWork(w)));
+            item.appendChild(meta);
+            item.appendChild(ops);
+            worksListEl.appendChild(item);
+        });
+    }).catch(err => segInfo('读取作品列表失败：' + err.message, true));
+}
+
+importBtn.addEventListener('click', () => importFile.click());
+importFile.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const work = normalizeWork(JSON.parse(reader.result));
+            if (!work.notes.length) {
+                segInfo('文件中没有有效音符', true);
+                return;
+            }
+            WorksStore.put(work).then(() => {
+                segInfo('已导入作品「' + work.title + '」');
+                loadWorks();
+            });
+        } catch (err) {
+            segInfo('导入失败：' + err.message, true);
+        }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+});
+
+publishBtn.addEventListener('click', () => {
+    segInfo('「发布到社区」按钮已预留，后端尚未接入，当前为纯前端版本');
+});
+
+// 按钮、状态灯、文案的统一刷新
 function updateRecUI() {
-    recBtn.disabled   = !recorder || recState !== 'idle' || playState !== 'idle';
+    recBtn.disabled   = recState !== 'idle' || playState !== 'idle';
     pauseBtn.disabled = !(recState === 'recording' || recState === 'paused');
     pauseBtn.textContent = recState === 'paused' ? '继续' : '暂停';
     stopBtn.disabled  = recState === 'idle';
-    playBtn.disabled  = !lastSegment || recState !== 'idle' || playState !== 'idle';
-    playBtn.textContent = playState === 'playing' ? '播放中' : '播放';
-
+    playBtn.disabled  = playState === 'playing' || recState !== 'idle';
+    playBtn.textContent = playState === 'playing' ? '播放中' : '快速播放';
     recBtn.classList.toggle('live', recState === 'recording');
-    playBtn.classList.toggle('live', playState === 'playing');
-
-    recDot.className = recState !== 'idle' ? recState
-                     : (playState === 'playing' ? 'playing' : '');
+    recDot.className = recState !== 'idle' ? recState : (playState === 'playing' ? 'playing' : '');
     if (recState === 'recording') recStateTx.textContent = '录制中';
     else if (recState === 'paused') recStateTx.textContent = '已暂停';
     else if (playState === 'playing') recStateTx.textContent = '回放中';
@@ -1105,8 +1345,14 @@ function updateRecUI() {
 recBtn.addEventListener('click', startRecording);
 pauseBtn.addEventListener('click', togglePause);
 stopBtn.addEventListener('click', stopRecording);
-playBtn.addEventListener('click', playLastSegment);
+playBtn.addEventListener('click', () => {
+    WorksStore.getAll().then(list => {
+        if (list.length) playWork(list[0]); else segInfo('还没有可播放的作品', true);
+    });
+});
+
 updateRecUI();
+loadWorks();
 
 // ========== 模式切换 ==========
 const tabEls = document.querySelectorAll('.tab');
@@ -1180,13 +1426,6 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         const freeverb = new Tone.Freeverb({ roomSize: 0.5, wet: 0.2 }).toDestination();
         synth.connect(freeverb);
         synth.toDestination();
-
-        // 内录目标：合成器的干声与混响并行送入 MediaStream（与扬声器听到的完全一致）
-        // 录制的是应用内部生成的音乐，无需麦克风权限
-        mediaDest = Tone.getContext().rawContext.createMediaStreamDestination();
-        synth.connect(mediaDest);
-        freeverb.connect(mediaDest);
-        initRecorder();
 
         const hands = new Hands({
             locateFile: (file) => `https://unpkg.com/@mediapipe/hands/${file}`

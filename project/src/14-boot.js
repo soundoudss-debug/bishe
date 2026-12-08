@@ -47,13 +47,6 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         synth.connect(freeverb);
         synth.toDestination();
 
-        // 内录目标：合成器的干声与混响并行送入 MediaStream（与扬声器听到的完全一致）
-        // 录制的是应用内部生成的音乐，无需麦克风权限
-        mediaDest = Tone.getContext().rawContext.createMediaStreamDestination();
-        synth.connect(mediaDest);
-        freeverb.connect(mediaDest);
-        initRecorder();
-
         const hands = new Hands({
             locateFile: (file) => `https://unpkg.com/@mediapipe/hands/${file}`
         });
