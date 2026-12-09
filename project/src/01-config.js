@@ -61,8 +61,9 @@ const CONFIG = {
         holdTimeoutMs: 2200,       // 看门狗超时（2秒以上）：调大更宽容，调小失联时更快切断
         // 手离开画面宽限：手短暂丢失先不停，宽限内手回来则保持原音
         handLostGraceMs: 180,      // 宽限毫秒（150~200）：调大更容忍手短暂丢失，调小停得更快
-        // 停音淡出：triggerRelease 后用此时长渐弱，避免硬切
-        noteFadeOutMs: 100,        // 淡出毫秒（80~120）：调大收尾更柔和，调小更干脆
+        // 停音淡出：仅作为"默认预设"的 release 初始值来源。合成器由音色预设驱动后，
+        // 实际释音以预设 envelope.release 为唯一来源，改这里不会影响已保存的预设
+        noteFadeOutMs: 100,        // 毫秒（80~120），仅用于生成默认预设
         // MediaPipe 自身置信度
         detectionConfidence: 0.7,  // 检测置信度：调大更严格（可能漏检），调小更容易找到手
         trackingConfidence: 0.6,   // 跟踪置信度：调大跟踪更稳但可能丢手，调小更不容易丢

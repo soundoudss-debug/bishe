@@ -412,3 +412,293 @@
 2. 录制时打开浏览器控制台，确认不再有任何 MediaRecorder 相关日志或报错。
 3. 准备一个"音符全非法"的 JSON（例如把 `note` 都改成不存在的值），点导入，确认提示"文件中没有有效音符"，且作品列表没有新增空作品。
 4. 再导入正常 JSON，确认仍能成功导入并出现在列表。
+
+---
+
+# 追加日志：2026-12-09 音色个性化第二步：合成器由预设参数驱动
+
+> 第一步只读分析与预设格式方案已经作者确认，并按反馈调整：去掉 oscillator.detune、收窄 release/sustain/Q/volume 范围、释音以预设为唯一来源、导入强制 builtIn=false 并重新生成 id。本次把合成器改为由预设驱动，新增独立滤波器与总输出限幅器，作品 timbre 嵌入完整预设并兼容旧作品。只改音频与创作相关文件，不提交 Git。
+
+## 32. 新增文件：19-timbre.js（音色预设中心）
+
+集中承载音色预设的全部逻辑，不依赖任何界面元素：
+
+- 格式常量：`PRESET_FORMAT_VERSION = 1`、`PRESET_LIMITS`（各参数范围）、`DEFAULT_PRESET`（默认三角波，听感对齐旧版）。
+- 4 个内置预设（`BUILT_IN_PRESETS`，深度冻结）：默认三角波、清澈正弦、明亮锯齿、温暖方波。
+- 工具函数：`clampNum`、`clampEnum`、`genPresetId`、`clonePreset`、`deepFreeze`。
+- 校验清洗：`sanitizePreset(raw)`（顶层非对象直接抛错；缺失/越界自动补默认或限制；只组装已知字段，未知字段忽略；名称截断 30 字；id 非法则重新生成）；`importPresetFromFile(raw)`（清洗后强制 builtIn=false、重新生成 id，供第三步使用）。
+- 音频链：`buildSynthChain`、`applyPreset`、`getCurrentPreset`、`beginPlaybackPreset`、`endPlaybackPreset`。
+
+## 33. 新信号链与限幅器
+
+- 信号链：`Synth → Filter → Limiter → 扬声器`（干声），另有 `Filter → Freeverb → Limiter`（湿声）。Limiter 阈值 −1dB，总输出统一经过它，防止多音叠加或调参时爆音。
+- 新增独立 `Tone.Filter`（低通/高通/带通，频率与 Q 由预设控制），这是旧版没有的。
+- `applyPreset` 只修改已有节点的参数，**不重建音频节点**，因此手势到发声的链路没有增加额外延迟。
+- 对外发声接口不变：仍是全局 `synth.triggerAttack / triggerRelease`（08-audio）与 `triggerAttackRelease`（11-learn），这两个模块未改动。
+
+## 34. 释音的唯一来源
+
+- 合成器由预设驱动后，音符释音时间只取预设 `envelope.release`。
+- `01-config.js` 的 `noteFadeOutMs`（100ms）不再直接参与发声，仅作为"默认预设"的 release 初始值来源；修改它不会影响已保存的预设。
+- 本次已同步更新该配置项的注释。
+
+## 35. 作品 timbre 嵌入完整预设与旧作兼容
+
+- `createEmptyWork` 的 `timbre` 改为嵌入当前选中预设的完整快照（`getCurrentPreset()`），不再写字符串。
+- 新增 `resolveWorkTimbre`：timbre 是对象则清洗，是旧字符串/缺失/非法则回退默认预设；`normalizeWork` 统一走它，导入与本地旧作品都能正确处理。
+- 回放时 `playWork` 调 `beginPlaybackPreset(work.timbre)` 临时套用作品内嵌预设，`finishPlayback` 与 `stopPlayback` 调 `endPlaybackPreset()` 恢复用户当前选中的预设。
+- 旧的 `WORK_FORMAT.DEFAULT_TIMBRE` 字符串常量保留但标注已弃用，无任何代码再引用。
+
+## 36. 本次改动文件
+
+- `project/src/19-timbre.js`：新建。
+- `project/index.html`：在 18-works-store 与 12-create 之间注册 19-timbre.js。
+- `project/src/14-boot.js`：原内联 Synth/Freeverb 创建替换为 `buildSynthChain(DEFAULT_PRESET)`。
+- `project/src/18-works-store.js`：新建作品嵌入完整预设、新增 resolveWorkTimbre、normalizeWork 改用它、弃用常量注释。
+- `project/src/12-create.js`：回放开始/结束/停止接入预设临时切换。
+- `project/src/01-config.js`：更新 noteFadeOutMs 注释。
+- 本文件 `DEVLOG.md`：追加本记录。
+- 说明：单文件版 `demo1.html` 本次暂未同步，待作者确认模块化版本后再决定是否同步。
+
+## 37. 验证情况（已自动完成）
+
+- `01-config.js`、`12-create.js`、`14-boot.js`、`18-works-store.js`、`19-timbre.js`：`node --check` 全部通过。
+- Node 环境下对纯数据逻辑做了确定性测试，全部符合预期：内置预设 4 个；越界参数（attack/release/sustain/Q/frequency/volume/非法波形）均被限制到边界；null 与字符串顶层输入被拒绝；导入文件强制 builtIn=false 且 id 重新生成；旧字符串 timbre 回退默认；未知字段被忽略；名称截断到 30 字。
+
+## 38. 浏览器内验证要点（待作者确认）
+
+1. 起静态服务器打开 `project/index.html`，进 Create 用手势弹几个音，确认默认预设声音与改造前一致、无爆音，手势到发声的延迟没有明显变化。
+2. 录一段并保存，再点播放，确认回放声音与画面正常；回放结束后再用手势弹，确认声音回到你当前的默认预设。
+3. 刷新页面后播放改造前已存在的旧作品（timbre 为字符串），确认能正常发声、回退到默认预设而不报错。
+4. 连续快速弹多个音，确认限幅器生效、没有破音爆音。
+5. 打开控制台确认无报错。
+
+---
+
+# 追加日志：2026-12-09 音色个性化第三步：调参面板与我的音色管理
+
+> 第二步的预设驱动信号链已作者验证通过。本次新增可视化调参面板，支持实时调参、试听、我的音色本地保存与导入导出，并预留社区分享。只改音频、创作与界面相关文件，不提交 Git。
+
+## 39. 新增文件
+
+### 20-preset-store.js（我的音色存储层）
+- 用**独立的 IndexedDB**（库 `gesture-music-timbre-db`、store `timbre-presets`、keyPath `id`），与作品库 `gesture-music-db` 完全隔离，读写和升级都不会影响作品数据。
+- 暴露 `PresetStore`：getAll / get / put / remove / count；常量 `MAX_USER_PRESETS = 50`（我的音色数量硬上限）。
+
+### 21-timbre-panel.js（调参面板）
+- 负责面板的控件构建、事件绑定、试听与管理，不改变任何对外发声接口。
+
+## 40. 面板布局（不遮挡摄像头）
+
+- 面板固定在**右侧、摄像头小窗正下方**（top 210px、right 20px、宽 280px），默认收起，只显示一个"🎵 音色调参"标题条，点击展开/收起，箭头指示方向。
+- 内容区设最大高度并内部滚动，不会盖住摄像头，也不会超出屏幕。
+- 预设下拉用 `optgroup` 分成"内置预设"和"我的音色"两组；下方有音色名称框（最多 30 字）。
+- 控件按类别分组，每个参数都有一句通俗中文说明：
+  - 波形：下拉（正弦/三角/锯齿/方波）；
+  - 包络 ADSR：起音、衰减、保持、释放四个滑块；
+  - 滤波器：类型下拉（低通/高通/带通）、截止频率、共振 Q；
+  - 混响：空间大小、混合量；
+  - 总音量。
+- 所有滑块的 min/max/step 直接取自已确认的 `PRESET_LIMITS`，数值实时显示（时间类显示 ms、频率显示 Hz、音量显示 dB）。
+
+## 41. 实时调参与延迟
+
+- 拖动滑块或切换下拉时，直接更新当前编辑预设并调用 `applyPreset`，只改已有音频节点的参数，**不重建合成器**，所以能立刻听到变化、不卡顿。
+- 面板逻辑不在 requestAnimationFrame 动画循环里做任何轮询；手势发声路径（08-audio 的 triggerAttack）完全不变，因此**面板打开时手势到发声的延迟不会变大**。
+
+## 42. 试听
+
+- "试听 do-mi-sol"按钮用当前音色，按 Web Audio 时钟自动依次弹 do、mi、sol 三个音（每个 0.32 秒、间隔 0.38 秒），不依赖手势，方便边调边听。
+
+## 43. 我的音色管理
+
+- 恢复默认：一键回到默认三角波。
+- 另存为我的音色：需在名称框命名（空名拒绝），保存时强制 builtIn=false、生成新 id；数量已达 50 时拒绝并提示。
+- 覆盖保存（含改名）：把当前参数与名称覆盖到选中的我的音色，保留原 id。
+- 删除：删除选中的我的音色后自动回到默认预设。
+- 内置预设受保护：选中内置预设时，"覆盖保存"和"删除"按钮自动禁用，无法删除或覆盖，只能通过"另存为"生成新音色。
+- 我的音色存 IndexedDB，刷新页面后仍在列表中。
+
+## 44. 导入 / 导出与安全规则
+
+- 导出：把当前预设下载为 `.timbre.json` 文件。
+- 导入：复用 19-timbre 的 `importPresetFromFile`，完整沿用既定安全规则——强制 builtIn=false、重新生成 id、名称限 30 字、未知字段忽略、参数越界自动限制到范围内；顶层不是对象等格式错误直接拒绝并提示，不写入存储。导入同样受 50 个上限约束。
+
+## 45. 录制 / 回放与社区占位
+
+- 录制：第二步已实现新建作品嵌入当前完整预设（`getCurrentPreset`），调参后新录制的作品会记录当前音色，本次无需改动。
+- 回放：开始时临时套用作品内嵌预设，结束或停止后恢复用户当前选中音色，逻辑保持不变。
+- "分享到社区"按钮已预留，点击只显示后端未接入的占位提示，不报错。
+
+## 46. 本次改动文件
+
+- `project/src/20-preset-store.js`：新建。
+- `project/src/21-timbre-panel.js`：新建。
+- `project/index.html`：新增音色面板 DOM 骨架，注册 20/21 两个脚本（顺序在 19 之后、12 之前）。
+- `project/styles/main.css`：新增音色面板全套样式。
+- 本文件 `DEVLOG.md`：追加本记录。
+- 说明：单文件版 `demo1.html` 本次仍未同步，待作者确认模块化版本后再决定。
+
+## 47. 验证情况（已自动完成）
+
+- `19-timbre.js`、`20-preset-store.js`、`21-timbre-panel.js`：`node --check` 全部通过。
+- 用内存版 IndexedDB 与模拟 DOM 做了集成测试，9 项全部符合预期：面板正常构建；滑块实时改值；内置预设下覆盖/删除禁用；另存生成 builtIn=false 的新音色；我的音色下覆盖/删除启用；非法 JSON 被拒绝并报错；合法导入越界被限制、未知字段忽略；试听准确触发 do-mi-sol（C4/E4/G4、间隔 0.38 秒）；删除后回到默认。
+
+## 48. 浏览器内验证要点（待作者确认）
+
+1. 起静态服务器打开 `project/index.html`，启动后点右侧"🎵 音色调参"，确认面板在摄像头下方展开、不遮挡摄像头画面。
+2. 逐个拖滑块、切换波形和滤波类型，确认声音实时变化、无卡顿爆音；面板打开时用手势弹，确认延迟和平时一样。
+3. 点"试听 do-mi-sol"，确认用当前音色自动弹出三个音。
+4. 命名后点"另存为我的音色"，刷新页面，确认该音色仍在下拉"我的音色"分组里；选中它后调参数再"覆盖保存"，确认修改被保留；试"删除"。
+5. 选中内置预设，确认"覆盖保存/删除"是灰色不可点。
+6. 点"导出预设"得到 JSON；改坏或另存一个文件后点"导入预设"，确认合法能导入、非法有提示且不产生坏数据。
+7. 用某个我的音色录一段作品并播放，确认回放是该音色、结束后回到你当前选中的音色。
+8. 点"分享到社区"，确认只显示占位提示。
+
+---
+
+# 追加日志：2026-12-09 音色系统 v2 第一步：数据层升级（多引擎格式）
+
+> v2 方案与参数命名已经作者确认。本次按"数据层 → 引擎接线 → 界面"分步，先完成数据层：预设格式升级到 v2、加入 engine 字段、11 个内置预设、v1 自动迁移与安全校验。本步信号链仍只建 synth 引擎，mono/fm/pluck 在第二步接入，sampler 仅预留名称。只改音频相关文件，不提交 Git。
+
+## 49. 格式升级到 v2
+
+- 新增 `engine` 字段，取值 `synth / mono / fm / pluck / sampler`；`presetFormatVersion` 升到 2。
+- 结构重组为四个分组：`osc`（声音）、`env`（包络）、`filt`（滤波，含滤波包络 f 开头字段）、`fx`（效果，延时/合唱/失真/混响），外加 `volume`。
+- 新增范围（PRESET_LIMITS）：厚度层数 2~5、散开 5~60 音分；FM 谐波 0.5~8、调制 0~20；拨弦阻尼 500~8000、共鸣 0.1~0.99；滤波包络 6 个参数；延时反馈**硬上限 0.6**；失真度**硬上限 0.8、默认 0**；起音仍限 150ms。
+
+## 50. 内置预设 11 个（保留 4 + 新增 7）
+
+- 保留（engine=synth）：默认三角波、清澈正弦、明亮锯齿、温暖方波。
+- 新增：电音贝斯、电音主音、柔和铺底（mono）；经典电子琴、温暖电钢琴（fm）；清亮拨弦、木吉他拨弦（pluck）。
+- 所有预设都带完整字段，未使用的参数给默认值，便于统一清洗。
+
+## 51. v1 迁移与安全校验
+
+- `migrateV1`：读到 v1（或无版本号）自动平移到 v2，engine 固定 synth，旧波形/包络/滤波/混响/音量逐一映射，新参数补默认。
+- `sanitizePreset`：顶层非对象拒绝；**engine=sampler 直接抛"采样引擎暂不支持"**；越界自动限制（含反馈 0.6、失真 0.8）；只组装已知字段，未知字段忽略；名称截断 30；id 非法重新生成。
+- `importPresetFromFile`：清洗后强制 builtIn=false、重新生成 id。
+- 旧作品兼容：作品里嵌入的 v1 预设对象经 resolveWorkTimbre → sanitize → 自动迁移；更早的字符串 timbre 继续回退默认。
+
+## 52. 本步对信号链的处理
+
+- `buildSynthChain` 仍创建 Tone.Synth + Filter + Freeverb + Limiter，限幅器 −1dB 保留，对外 triggerAttack/Release 不变。
+- `applyPreset` 改为读取 v2 字段，本步只应用通用的波形/包络/滤波/混响/音量；mono/fm/pluck 专属参数与新效果节点第二步才生效，当前选中这些预设也能正常发声、不报错。
+
+## 53. 本次改动文件
+
+- `project/src/19-timbre.js`：数据层整体升级 v2（格式/范围/11 预设/迁移/校验），信号链读取适配 v2。
+- `project/src/21-timbre-panel.js`：为保持项目可运行，最小更新滑块与下拉的字段路径（界面布局暂维持，简易/高级与新命名在第三步重做）。
+- 本文件 `DEVLOG.md`：追加本记录。
+
+## 54. 验证情况（已自动完成）
+
+- `19-timbre.js`、`21-timbre-panel.js`：`node --check` 通过。
+- Node 数据测试全部符合：内置预设 11 个、引擎分布 synth4/mono3/fm2/pluck2；默认三角波失真为 0；v1 预设正确迁移为 v2；sampler 被拒绝并提示"暂不支持"；越界反馈/失真/起音/共振分别限制到 0.6/0.8/0.15/12；未知字段忽略；名称截断 30；导入强制非内置并换 id；null 等非法输入拒绝。
+
+## 55. 浏览器内验证要点（待作者确认）
+
+1. 起静态服务器打开 `project/index.html`，启动后默认音色、手势弹奏、录制回放均正常，证明数据层升级没有破坏现有功能。
+2. 打开音色面板，下拉里应能看到 11 个预设（内置 4 + 新 7），逐个切换确认都能发声、控制台不报错。
+3. 拖动现有滑块（起音/衰减/保持/释放/截止/共振/混响/音量）确认实时生效。
+4. 播放一个升级前录制的旧作品，确认能正常发声、回放到结束不报错。
+5. 说明：本步电音专属的厚度/合唱/延时/失真和拨弦模型还听不到，第二步接引擎后生效。
+
+---
+
+# 追加日志：2026-12-09 内置预设精简为 7 个角色 + 新增 octaveShift
+
+> v2 数据层验收后，作者要求把内置预设从 11 个精简到 7 个，每个占一个明确角色；电音贝斯靠"八度"整体下移。本次只改数据，不接引擎、不提交 Git。
+
+## 56. 精简后的 7 个内置预设（引擎分布 synth1 / mono3 / fm2 / pluck1）
+
+1. 默认三角波（synth，`builtin-triangle`）：基准，旧作品兼容也靠它，参数不变。
+2. 电音主音（mono，`builtin-lead`）：锯齿波、2 层、滤波包络扫幅 4，明亮有厚度。
+3. 电音贝斯（mono，`builtin-bass`）：方波、低门槛、**`octaveShift = -1` 整体低八度**，与主音对比最强。
+4. 柔和铺底（mono，`builtin-pad`）：三角波、起音 0.4s、合唱+大混响，柔和空间大，与主音"柔 vs 亮"。
+5. 电子琴（fm，`builtin-organ`）：保持 0.85、衰减 0.2，按住不衰减，按多久响多久。
+6. 电钢琴（fm，`builtin-electric-piano`）：起音 0.02s、保持 0.35、衰减 0.35，起音快且自然衰减。
+7. 拨弦（pluck，`builtin-pluck`）：两个拨弦合并，名称只叫"拨弦"，拨噪 1.5、阻尼 3500。
+
+- 已删除：清澈正弦、明亮锯齿、温暖方波（3 个旧 synth）；清亮拨弦与木吉他拨弦合并为一个。
+- 电子琴与电钢琴靠"保持/衰减"区分（保持 0.85 vs 0.35），区分明显，两个都保留；最终取舍以浏览器听感为准。
+
+## 57. 新增 octaveShift 字段
+
+- 范围 `[-2, 1]` 整数，默认 0，已写入 `PRESET_LIMITS`、`makeDefaultPreset`、`sanitizePreset`（越界自动限制）。
+- 含义：整组音符按 `2^octaveShift` 倍频偏移，贝斯 −1 即整体低八度。**本字段在数据层先记录，真正对发声频率生效要等引擎接线步骤。**
+- 校验沿用：未知字段忽略、越界限制、名称截断、导入强制 builtIn=false 并重新生成 id，均已复测通过。
+
+## 58. 本次改动文件
+
+- `project/src/19-timbre.js`：`BUILT_IN_PRESETS` 替换为 7 个角色预设；新增 octaveShift 的范围/默认/清洗；本文件 DEVLOG 追加。
+- 其余文件（含 21 面板、08 音频、作品库、index.html、demo1.html）未改动。全局检索确认被删的 5 个旧 id 与名称在代码中无任何残留引用。
+
+## 59. 验证情况（已自动完成）
+
+- `node --check` 通过。Node 数据测试：内置预设 7 个、引擎分布 synth1/mono3/fm2/pluck1；角色名称正确；仅贝斯 octaveShift=−1，其余 0；电子琴保持 0.85 vs 电钢琴 0.35；octaveShift 越界（99）限制到 1；sampler 仍拒绝；默认失真 0；v1（Tone.js 嵌套格式）正确迁移且保留波形；导入强制非内置、名称截断 30、id 重新生成。
+
+## 60. 浏览器内验证要点（待作者确认）
+
+1. 打开音色面板，下拉里应只剩 7 个预设，顺序与上面角色一致，无重复或缺失。
+2. 逐个切换确认当前都能正常发声、控制台不报错（mono/fm/pluck 本步仍由临时 synth 发声，真正音色在引擎接线后体现）。
+3. 确认贝斯的"低八度"在引擎接线前暂时听不到，属预期；数据里可在控制台 `JSON.stringify` 查看 `octaveShift: -1`。
+4. 刷新页面、播放旧作品，确认不报错、列表正常。
+
+---
+
+# 追加日志：2026-12-09 音色系统 v2 第二步：引擎接线（多引擎真正发声 + 常驻效果）
+
+> 数据层与 7 个角色预设已验收。本次让 mono/fm/pluck 真正发声，延时/合唱/失真/混响节点常驻，octaveShift 对发声频率生效，拨弦握拳用增益淡出停音。只改 19-timbre.js，对外发声接口名与参数不变，不提交 Git。
+
+## 61. 新信号链与路由
+
+- 干声（常驻）：`engine → voiceGain → filter → Limiter(-1dB) → 扬声器`。
+- 四条并行效果支路：`filter → 发送增益 → 效果节点 → Limiter`，分别是 FeedbackDelay、Chorus、Distortion、Freeverb。
+- 效果节点 `wet` 固定为 1（干声已独立走 Limiter），混合量统一由各支路的"发送增益"控制，对应预设里的 delayWet/chorusWet/distortionWet/reverbWet。
+- 效果节点与 filter/voiceGain/limiter **只在启动时建一次、常驻**；切换音色只重建 engine，不重建效果，手势发声路径不变。Chorus 启动后调用 `start()`。
+
+## 62. 四个引擎的创建与参数
+
+- `synth`：`Tone.Synth`，oscillator.type = wave + ADSR。
+- `mono`：`Tone.MonoSynth`，oscillator 用 `'fat'+wave`（fat 类型），count=layers、spread=spread 实现厚度；含 filter（Q）与 filterEnvelope（attack/decay/sustain/release + baseFrequency + octaves）。
+- `fm`：`Tone.FMSynth`，harmonicity、modulationIndex + ADSR。
+- `pluck`：`Tone.PluckSynth`，attackNoise、dampening、resonance。
+- `ensureEngine`：仅当 engine 类型变化时 dispose 旧引擎、建新引擎；同引擎拖滑块不重建、不增加延迟。
+
+## 63. 八度偏移生效
+
+- voice 包装层在起音前调 `shiftNoteName`：用 `Tone.Frequency(note).transpose(12*octaveShift).toNote()` 把音符整体平移。
+- 贝斯 octaveShift=−1 → 每个音低八度；其余为 0 不变。triggerAttackRelease 同样经过偏移。
+
+## 64. 拨弦握拳停音（增益淡出）
+
+- PluckSynth 是 Karplus-Strong 模型，没有可靠的 triggerRelease。握拳时**不调用引擎 release**，改为在 `voiceGain` 上做 100ms（PLUCK_FADE_SEC=0.1，落在 80~120ms）线性淡出到 0，保证握拳能停音。
+- 起音前先把 voiceGain 取消旧调度并设回 1；triggerAttackRelease（短音）按短音时长安排淡出。
+- 其余引擎（synth/mono/fm）握拳仍走引擎自身的 triggerRelease，由 envelope.release 控制释音。
+
+## 65. 对外接口与兼容
+
+- 全局 `synth` 现在是 `makeVoice()` 包装对象，仍提供 `triggerAttack(note,time?)`、`triggerRelease(time?)`、`triggerAttackRelease(note,dur,time?)`，08-audio/11-learn/12-create 调用方式完全不变。
+- 回放 begin/endPlaybackPreset 逻辑不变：回放临时套用作品内嵌预设（含引擎/八度），结束恢复用户当前预设。
+- 限幅器 −1dB 保留；反馈上限 0.6、失真上限 0.8 由 sanitize 保证。默认预设（synth triangle）链路与旧版等价，听感一致。
+
+## 66. 本次改动文件
+
+- `project/src/19-timbre.js`：重写信号链/引擎创建/voice 包装/applyPreset（仅此一个源文件）。
+- 本文件 DEVLOG.md：追加记录。
+- 21 面板、08/11/12、index.html、main.css、demo1.html 均未改动。
+
+## 67. 验证情况（已自动完成）
+
+- `node --check` 通过。
+- mock Tone 接线测试全部符合：初始建 1 个 Synth 且 6 类效果节点各 1；切主音时旧 Synth 被 dispose、新建 MonoSynth 且 oscillator 为 fatsawtooth、count/spread 与 filterEnvelope base/octaves 正确；贝斯起音传给引擎的音符经过 transpose(-12)；拨弦握拳时引擎 triggerRelease 调用 0 次、voiceGain 出现 100ms 淡出调度；同引擎重复 applyPreset 不重建；mono 握拳引擎 attack/release 各调用 1 次；fm 构造 harmonicity/modulationIndex 与 sustain 正确。
+
+## 68. 浏览器内验证要点（待作者确认）
+
+1. 起静态服务器打开 `project/index.html`，点启动后默认三角波手势弹奏正常，听感与之前一致、无爆音。
+2. 打开音色面板，逐个切到 电音主音/电音贝斯/柔和铺底/电子琴/电钢琴/拨弦，确认每个都能发声、角色差异明显：主音亮厚、贝斯明显低八度、铺底柔和空间大、电子琴按住不衰减、电钢琴自然衰减、拨弦短促。
+3. 拨弦或任意音色下握拳，确认声音能干脆停下（拨弦约 100ms 内淡出），不残留尾音。
+4. 用不同音色各录一段并保存，再逐个回放，确认回放声音与录制时一致；回放结束后手势弹的音色回到你当前选中的预设。
+5. 拖现有滑块（起音/衰减/保持/释放/门槛/共振/混响/音量）确认实时生效、不卡顿不爆音；点试听确认 do-mi-sol 正常。
+6. 打开控制台确认无报错。

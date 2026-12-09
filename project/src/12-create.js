@@ -183,6 +183,7 @@ function playWork(work) {
     let visIdx = 0;   // 画面消费索引（到点才切换）
     currentWorkId = work.id;
     playState = 'playing';
+    beginPlaybackPreset(work.timbre);   // 临时套用作品嵌入的预设，结束后恢复
     setVisualNote(null);
     updateRecUI();
     segInfo('回放中…事件驱动声音与画面，与现场演奏一致');
@@ -211,6 +212,7 @@ function playWork(work) {
 
 function finishPlayback(msg) {
     if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    endPlaybackPreset();
     setVisualNote(null);
     playState = 'idle';
     currentWorkId = null;
@@ -223,6 +225,7 @@ function finishPlayback(msg) {
 function stopPlayback() {
     if (playState !== 'playing') return;
     if (playTimer) { clearInterval(playTimer); playTimer = null; }
+    endPlaybackPreset();
     if (synth) { try { synth.triggerRelease(); } catch (e) {} }
     setVisualNote(null);
     playState = 'idle';

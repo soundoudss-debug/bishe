@@ -3,7 +3,7 @@
 // 本文件在 12-create.js 之前加载，向全局暴露 WORK_FORMAT / WorksStore / 工具函数。
 const WORK_FORMAT = {
     VERSION: 1,                          // 作品数据格式版本号（结构变更时递增）
-    DEFAULT_TIMBRE: 'triangle-synth',    // 当前固定音色标识（Tone triangle 合成器）
+    DEFAULT_TIMBRE: 'triangle-synth',    // 【已弃用】旧的字符串音色标识，现由 19-timbre 的 DEFAULT_PRESET 取代，仅留作历史参考
     DEFAULT_VISUAL_THEME: 'default',     // 当前固定视觉主题标识
     DB_NAME: 'gesture-music-db',
     DB_VERSION: 1,
@@ -65,7 +65,7 @@ function genWorkId() {
     return 'w_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
 }
 
-// 创建一份新的空白作品对象
+// 创建一份新的空白作品对象（timbre 嵌入当前选中的完整预设）
 function createEmptyWork(title) {
     const now = Date.now();
     return {
@@ -74,11 +74,21 @@ function createEmptyWork(title) {
         title: title || ('未命名作品 ' + new Date(now).toLocaleString()),
         createdAt: now,
         updatedAt: now,
-        timbre: WORK_FORMAT.DEFAULT_TIMBRE,
+        timbre: (typeof getCurrentPreset === 'function')
+            ? getCurrentPreset() : clonePreset(DEFAULT_PRESET),
         visualTheme: WORK_FORMAT.DEFAULT_VISUAL_THEME,
         durationMs: 0,
         notes: []
     };
+}
+
+// 解析作品里的 timbre：对象则清洗，旧的字符串/缺失/非法则回退默认预设
+function resolveWorkTimbre(rawTimbre) {
+    if (rawTimbre && typeof rawTimbre === 'object') {
+        try { return sanitizePreset(rawTimbre); }
+        catch (e) { return clonePreset(DEFAULT_PRESET); }
+    }
+    return clonePreset(DEFAULT_PRESET);
 }
 
 // 校验并规范化作品数据（导入/外部数据用），返回干净对象；不合法则抛错
@@ -105,7 +115,7 @@ function normalizeWork(raw) {
         title: typeof raw.title === 'string' && raw.title ? raw.title : '导入的作品',
         createdAt: isFinite(Number(raw.createdAt)) ? Number(raw.createdAt) : now,
         updatedAt: now,
-        timbre: typeof raw.timbre === 'string' ? raw.timbre : WORK_FORMAT.DEFAULT_TIMBRE,
+        timbre: resolveWorkTimbre(raw.timbre),
         visualTheme: typeof raw.visualTheme === 'string' ? raw.visualTheme : WORK_FORMAT.DEFAULT_VISUAL_THEME,
         durationMs: cleanNotes.length ? Math.max(...cleanNotes.map(n => n.endMs)) : 0,
         notes: cleanNotes

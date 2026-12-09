@@ -38,14 +38,9 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         await videoEl.play();
         bootLog('video playing');
 
-        synth = new Tone.Synth({
-            oscillator: { type: 'triangle' },
-            envelope: { attack: 0.08, decay: 0.3, sustain: 0.6, release: CONFIG.gesture.noteFadeOutMs / 1000 }
-        });
-        synth.volume.value = -14;
-        const freeverb = new Tone.Freeverb({ roomSize: 0.5, wet: 0.2 }).toDestination();
-        synth.connect(freeverb);
-        synth.toDestination();
+        // 由音色预设驱动整条信号链（Synth + Filter + Freeverb + Limiter），
+        // 默认预设听感与旧版一致；全局 synth 由 buildSynthChain 内部赋值。
+        buildSynthChain(DEFAULT_PRESET);
 
         const hands = new Hands({
             locateFile: (file) => `https://unpkg.com/@mediapipe/hands/${file}`
