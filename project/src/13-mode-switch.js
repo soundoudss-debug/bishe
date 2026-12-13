@@ -2,9 +2,8 @@
 const tabEls = document.querySelectorAll('.tab');
 tabEls.forEach(t => t.addEventListener('click', () => switchMode(t.dataset.mode)));
 
-function switchMode(m) {
-    if (m === mode) return;
-    const prev = mode;
+// 实际的模式切换逻辑（在黑框淡出后执行，逻辑与原来一致，只改变了调用时机）
+function applyMode(m, prev) {
     // 释放当前长音：在 mode 改变前发事件，音频/视觉/录制按旧模式统一处理
     AppBus.emit('gesture:release', { timestamp: performance.now(), source: 'system' });
     mode = m;
@@ -24,3 +23,14 @@ function switchMode(m) {
     }
 }
 
+function switchMode(m) {
+    if (m === mode) return;
+    const prev = mode;
+    const stageEl = document.getElementById('stage');
+    // 黑框内容先淡出（0.2s），不滑动；切换后再淡入（0.2s），合计 0.4s
+    stageEl.classList.add('switching');
+    setTimeout(() => {
+        applyMode(m, prev);
+        stageEl.classList.remove('switching');
+    }, 200);
+}

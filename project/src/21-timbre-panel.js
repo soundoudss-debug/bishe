@@ -1,6 +1,6 @@
-// ========== 音色调参面板（实时调参 + 我的音色管理 + 导入导出） ==========
+// ========== 音色调参面板（简易/高级 + 实时调参 + 我的音色管理 + 导入导出） ==========
 // 只在用户操作时调用 applyPreset 修改音频节点参数，不重建合成器、不在动画循环里轮询，
-// 因此面板打开不会改变手势到发声的延迟。发声对外接口仍由 19-timbre 保持不变。
+// 面板打开不会改变手势到发声的延迟。发声对外接口仍由 19-timbre 保持不变。
 const timbreDock = document.getElementById('timbre-dock');
 const timbreHead = document.getElementById('timbre-head');
 const timbreBody = document.getElementById('timbre-body');
@@ -26,36 +26,141 @@ function setPath(obj, path, val) {
 const WAVE_LABELS = { sine: '正弦 · 纯净', triangle: '三角 · 柔和', sawtooth: '锯齿 · 明亮', square: '方波 · 复古' };
 const FILTER_LABELS = { lowpass: '低通 · 留住低沉', highpass: '高通 · 留住尖锐', bandpass: '带通 · 只留中段' };
 
-// ---------- 滑块定义（范围全部沿用已确认的 PRESET_LIMITS） ----------
-const SLIDER_DEFS = [
-    { group: '包络 ADSR：一个音从出现到消失的音量变化', key: 'env.attack', label: '起音 attack', min: 0, max: 0.15, step: 0.001,
-      hint: '从无声到最响要多久，越大声音进来越柔和', fmt: v => Math.round(v * 1000) + ' ms' },
-    { key: 'env.decay', label: '衰减 decay', min: 0.01, max: 2, step: 0.01,
-      hint: '冲到最响后，回落到保持音量的时间', fmt: v => (v * 1000).toFixed(0) + ' ms' },
-    { key: 'env.sustain', label: '保持 sustain', min: 0.1, max: 1, step: 0.01,
-      hint: '手一直按住时维持的音量比例', fmt: v => v.toFixed(2) },
-    { key: 'env.release', label: '释放 release', min: 0.01, max: 0.5, step: 0.01,
-      hint: '松手后声音多久完全消失，越大尾音越长', fmt: v => (v * 1000).toFixed(0) + ' ms' },
+// 数值格式化
+const FMT = {
+    ms: v => Math.round(v * 1000) + ' ms',
+    hz: v => Math.round(v) + ' Hz',
+    cent: v => Math.round(v) + ' 音分',
+    db: v => Math.round(v) + ' dB',
+    n1: v => v.toFixed(1),
+    n2: v => v.toFixed(2),
+    int: v => String(Math.round(v))
+};
 
-    { group: '滤波器：声音的"滤镜"', key: 'filt.cutoff', label: '截止频率', min: 200, max: 12000, step: 50,
-      hint: '滤波分界点，低通时调小声音会变闷', fmt: v => v.toFixed(0) + ' Hz' },
-    { key: 'filt.q', label: '共振 Q', min: 0.1, max: 12, step: 0.1,
-      hint: '分界点附近的强调程度，越大越尖锐、带鼻音', fmt: v => v.toFixed(1) },
+// ---------- 高级参数定义（33 个，engines 决定在哪些引擎显示） ----------
+const ALL = ['synth', 'mono', 'fm', 'pluck'];
+const ADV_DEFS = [
+    // 声音
+    { path: 'osc.wave', label: '波形', hint: '声音的底子形状', group: '声音', type: 'enum', options: WAVE_LABELS, engines: ['synth', 'mono'] },
+    { path: 'osc.layers', label: '层数', hint: '几个声音叠一起', group: '声音', min: 2, max: 5, step: 1, fmt: FMT.int, engines: ['mono'] },
+    { path: 'osc.spread', label: '宽度', hint: '叠音散开程度', group: '声音', min: 5, max: 60, step: 1, fmt: FMT.cent, engines: ['mono'] },
+    { path: 'osc.harmonicity', label: '金属', hint: '金属感的多少', group: '声音', min: 0.5, max: 8, step: 0.1, fmt: FMT.n1, engines: ['fm'] },
+    { path: 'osc.modIndex', label: '锐度', hint: '明亮尖锐程度', group: '声音', min: 0, max: 20, step: 0.5, fmt: FMT.n1, engines: ['fm'] },
+    { path: 'osc.attackNoise', label: '拨噪', hint: '起拨的颗粒声', group: '声音', min: 0.1, max: 8, step: 0.1, fmt: FMT.n1, engines: ['pluck'] },
+    { path: 'osc.dampening', label: '阻尼', hint: '余音衰减快慢', group: '声音', min: 500, max: 8000, step: 50, fmt: FMT.hz, engines: ['pluck'] },
+    { path: 'osc.resonance', label: '共鸣', hint: '箱体共鸣多少', group: '声音', min: 0.1, max: 0.99, step: 0.01, fmt: FMT.n2, engines: ['pluck'] },
 
-    { group: '混响：模拟空间回声', key: 'fx.reverbSize', label: '空间大小', min: 0, max: 1, step: 0.01,
-      hint: '模拟房间的大小，越大空间感越开阔', fmt: v => v.toFixed(2) },
-    { key: 'fx.reverbWet', label: '混合量 wet', min: 0, max: 1, step: 0.01,
-      hint: '回声效果占比，越大回声越明显', fmt: v => v.toFixed(2) },
+    // 包络（pluck 整组不显示）
+    { path: 'env.attack', label: '起音', hint: '到最响要多久', group: '包络', min: 0, max: 0.15, step: 0.001, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
+    { path: 'env.decay', label: '衰减', hint: '回落到保持的时间', group: '包络', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
+    { path: 'env.sustain', label: '保持', hint: '按住时的音量', group: '包络', min: 0.1, max: 1, step: 0.01, fmt: FMT.n2, engines: ['synth', 'mono', 'fm'] },
+    { path: 'env.release', label: '释放', hint: '松手后余音长短', group: '包络', min: 0.01, max: 0.5, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
 
-    { group: '总音量', key: 'volume', label: '音色音量', min: -40, max: -6, step: 1,
-      hint: '这个音色的整体音量，限幅器会兜底防爆音', fmt: v => v.toFixed(0) + ' dB' }
+    // 滤波（扫动为 mono 专属；fDecay/fSustain/fRelease 放进"更多"）
+    { path: 'filt.type', label: '滤波', hint: '选择滤波的方式', group: '滤波', type: 'enum', options: FILTER_LABELS, engines: ALL },
+    { path: 'filt.cutoff', label: '门槛', hint: '明暗分界的位置', group: '滤波', min: 200, max: 12000, step: 50, fmt: FMT.hz, engines: ALL },
+    { path: 'filt.q', label: '共振', hint: '分界附近的强调', group: '滤波', min: 0.1, max: 12, step: 0.1, fmt: FMT.n1, engines: ALL },
+    { path: 'filt.fAttack', label: '扫速', hint: '滤波扫动快慢', group: '滤波', min: 0.001, max: 0.5, step: 0.001, fmt: FMT.ms, engines: ['mono'] },
+    { path: 'filt.fBase', label: '起点', hint: '扫动起始频率', group: '滤波', min: 80, max: 2000, step: 10, fmt: FMT.hz, engines: ['mono'] },
+    { path: 'filt.fOctaves', label: '扫幅', hint: '扫动范围大小', group: '滤波', min: 1, max: 7, step: 0.1, fmt: FMT.n1, engines: ['mono'] },
+    { path: 'filt.fDecay', label: '扫衰', hint: '扫动回落时间', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono'] },
+    { path: 'filt.fSustain', label: '扫保', hint: '扫动保持音量', group: '更多', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['mono'] },
+    { path: 'filt.fRelease', label: '扫释', hint: '扫动释音长短', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono'] },
+
+    // 效果（所有引擎通用，并行支路）
+    { path: 'fx.delayTime', label: '延时', hint: '回声间隔长短', group: '效果', min: 0.05, max: 0.75, step: 0.01, fmt: FMT.ms, engines: ALL },
+    { path: 'fx.delayFeedback', label: '重复', hint: '回声重复次数', group: '效果', min: 0, max: 0.6, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.delayWet', label: '延量', hint: '回声效果占比', group: '效果', min: 0, max: 0.7, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.chorusFreq', label: '合速', hint: '合唱晃动快慢', group: '效果', min: 0.1, max: 8, step: 0.1, fmt: FMT.n1, engines: ALL },
+    { path: 'fx.chorusDepth', label: '合深', hint: '合唱晃动幅度', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.chorusWet', label: '合量', hint: '合唱效果占比', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.distortion', label: '失真', hint: '破音沙哑程度', group: '效果', min: 0, max: 0.8, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.distortionWet', label: '失量', hint: '失真效果占比', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.reverbSize', label: '混响', hint: '空间大小感觉', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+    { path: 'fx.reverbWet', label: '混量', hint: '混响效果占比', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+
+    // 全局
+    { path: 'volume', label: '音量', hint: '整体音量大小', group: '全局', min: -40, max: -6, step: 1, fmt: FMT.db, engines: ALL },
+    { path: 'octaveShift', label: '八度', hint: '整体升降八度', group: '全局', min: -2, max: 1, step: 1, fmt: FMT.int, engines: ALL }
+];
+
+// ---------- 简易模式：归一化位置(0..1)与底层参数的映射 ----------
+const linMap = (p, a, b) => a + (b - a) * p;
+const linInv = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a)));
+
+const SIMPLE_DEFS = [
+    {
+        id: 'bright', label: '明亮', hint: '声音更亮还是更闷', engines: ALL,
+        apply(p, eng) {
+            if (eng === 'mono') {
+                setPath(editingPreset, 'filt.cutoff', linMap(p, 200, 12000));
+                setPath(editingPreset, 'filt.fOctaves', linMap(p, 1, 7));
+            } else if (eng === 'fm') {
+                setPath(editingPreset, 'osc.harmonicity', linMap(p, 0.5, 8));
+                setPath(editingPreset, 'osc.modIndex', linMap(p, 0, 20));
+            } else if (eng === 'pluck') {
+                setPath(editingPreset, 'osc.dampening', linMap(p, 500, 8000));
+            } else {
+                setPath(editingPreset, 'filt.cutoff', linMap(p, 200, 12000));
+            }
+        },
+        read(eng) {
+            if (eng === 'fm') return linInv(getPath(editingPreset, 'osc.harmonicity'), 0.5, 8);
+            if (eng === 'pluck') return linInv(getPath(editingPreset, 'osc.dampening'), 500, 8000);
+            return linInv(getPath(editingPreset, 'filt.cutoff'), 200, 12000);
+        }
+    },
+    {
+        id: 'thick', label: '厚度', hint: '声音更厚更饱满', engines: ['mono'],
+        apply(p) {
+            setPath(editingPreset, 'osc.layers', Math.round(linMap(p, 2, 5)));
+            setPath(editingPreset, 'osc.spread', linMap(p, 5, 60));
+        },
+        read() { return linInv(getPath(editingPreset, 'osc.spread'), 5, 60); }
+    },
+    {
+        id: 'attack', label: '起音', hint: '声音进来的快慢', engines: ['synth', 'mono', 'fm'],
+        apply(p) { setPath(editingPreset, 'env.attack', linMap(p, 0, 0.15)); },
+        read() { return linInv(getPath(editingPreset, 'env.attack'), 0, 0.15); }
+    },
+    {
+        id: 'tail', label: '余音', hint: '松手后声音留多久', engines: ALL,
+        apply(p, eng) {
+            if (eng === 'pluck') {
+                setPath(editingPreset, 'osc.resonance', linMap(p, 0.1, 0.99));
+                setPath(editingPreset, 'osc.dampening', linMap(p, 500, 8000));
+            } else {
+                setPath(editingPreset, 'env.release', linMap(p, 0.01, 0.5));
+            }
+        },
+        read(eng) {
+            if (eng === 'pluck') return linInv(getPath(editingPreset, 'osc.resonance'), 0.1, 0.99);
+            return linInv(getPath(editingPreset, 'env.release'), 0.01, 0.5);
+        }
+    },
+    {
+        id: 'space', label: '空间', hint: '空间感和回声大小', engines: ALL,
+        apply(p) {
+            setPath(editingPreset, 'fx.reverbSize', p);
+            setPath(editingPreset, 'fx.reverbWet', linMap(p, 0, 1));
+        },
+        read() { return linInv(getPath(editingPreset, 'fx.reverbSize'), 0, 1); }
+    },
+    {
+        id: 'vol', label: '音量', hint: '整体音量大小', engines: ALL, isVolume: true,
+        apply(p) { setPath(editingPreset, 'volume', p); },
+        read() { return getPath(editingPreset, 'volume'); }
+    }
 ];
 
 // ---------- 面板状态 ----------
 let userPresets = [];
 let editingPreset = clonePreset(DEFAULT_PRESET);
 let selectedId = DEFAULT_PRESET.id;
-const controls = {};   // 路径 -> { range, value }
+let simpleMode = true;
+const advControls = {};   // path -> { range/enum, value }
+const simpleControls = {}; // id -> { range, value }
+const foldState = {};     // 分组/更多 是否折叠
 
 // ---------- 反馈提示 ----------
 const tipEl = h('div', 'timbre-tip');
@@ -67,7 +172,6 @@ function flashTip(text, isError) {
 // ---------- 预设下拉 + 名称框 ----------
 const presetSelect = h('select', 'timbre-select');
 presetSelect.addEventListener('change', () => selectPreset(presetSelect.value));
-
 const nameInput = h('input', 'timbre-name');
 nameInput.type = 'text';
 nameInput.maxLength = PRESET_LIMITS.nameMax;
@@ -91,44 +195,24 @@ function buildSelect() {
     presetSelect.value = selectedId;
 }
 
-function findPresetById(id) {
-    const all = BUILT_IN_PRESETS.concat(userPresets);
-    return all.filter(p => p.id === id)[0] || null;
-}
-
-function selectPreset(id) {
-    const p = findPresetById(id);
-    if (!p) return;
-    selectedId = p.id;
-    editingPreset = clonePreset(p);
-    applyPreset(editingPreset);
-    syncControls();
-    setManageAvailability();
-}
-
-// ---------- 通用下拉（波形 / 滤波类型） ----------
-function buildEnumRow(labelText, path, labels) {
-    const row = h('div', 't-row enum-row');
-    row.appendChild(h('label', 't-label', labelText));
-    const sel = h('select', 't-enum');
-    Object.keys(labels).forEach(val => {
-        const op = document.createElement('option');
-        op.value = val;
-        op.textContent = labels[val];
-        sel.appendChild(op);
-    });
-    sel.addEventListener('change', () => {
-        setPath(editingPreset, path, sel.value);
-        applyPreset(editingPreset);
-    });
-    controls[path] = { enum: sel };
-    row.appendChild(sel);
-    return row;
-}
-
-// ---------- 滑块行 ----------
-function buildSliderRow(def) {
-    const row = h('div', 't-row');
+// ---------- 高级：滑块 / 下拉行 ----------
+function bindAdvRow(def, row) {
+    if (def.type === 'enum') {
+        const sel = h('select', 't-enum');
+        Object.keys(def.options).forEach(val => {
+            const op = document.createElement('option');
+            op.value = val;
+            op.textContent = def.options[val];
+            sel.appendChild(op);
+        });
+        sel.addEventListener('change', () => {
+            setPath(editingPreset, def.path, sel.value);
+            applyPreset(editingPreset);
+        });
+        advControls[def.path] = { enum: sel };
+        row.appendChild(sel);
+        return;
+    }
     const top = h('div', 't-top');
     top.appendChild(h('label', 't-label', def.label));
     const valEl = h('span', 't-value');
@@ -136,69 +220,147 @@ function buildSliderRow(def) {
     const range = document.createElement('input');
     range.type = 'range';
     range.className = 't-range';
-    range.min = def.min;
-    range.max = def.max;
-    range.step = def.step;
+    range.min = def.min; range.max = def.max; range.step = def.step;
     range.addEventListener('input', () => {
-        setPath(editingPreset, def.key, parseFloat(range.value));
-        valEl.textContent = def.fmt(getPath(editingPreset, def.key));
-        applyPreset(editingPreset);   // 只改节点参数，不重建，实时听到
+        setPath(editingPreset, def.path, parseFloat(range.value));
+        valEl.textContent = def.fmt(getPath(editingPreset, def.path));
+        applyPreset(editingPreset);
     });
-    const hintEl = h('div', 't-hint', def.hint);
     row.appendChild(top);
     row.appendChild(range);
-    row.appendChild(hintEl);
-    controls[def.key] = { range: range, value: valEl, fmt: def.fmt };
-    return row;
+    row.appendChild(h('div', 't-hint', def.hint));
+    advControls[def.path] = { range, value: valEl, fmt: def.fmt };
+}
+
+// ---------- 折叠容器 ----------
+function makeFold(title, bodyEl, key) {
+    const wrap = h('div', 't-fold');
+    const head = h('div', 't-fold-head');
+    head.appendChild(h('span', 't-fold-title', title));
+    const arrow = h('span', 't-fold-arrow', '▾');
+    head.appendChild(arrow);
+    wrap.appendChild(head);
+    wrap.appendChild(bodyEl);
+    head.addEventListener('click', () => {
+        const collapsed = bodyEl.classList.toggle('collapsed');
+        foldState[key] = collapsed;
+        arrow.textContent = collapsed ? '▸' : '▾';
+    });
+    if (foldState[key]) { bodyEl.classList.add('collapsed'); arrow.textContent = '▸'; }
+    return wrap;
+}
+
+// ---------- 简易模式构建 ----------
+let simpleBox, advancedBox;
+function buildSimple() {
+    simpleBox = h('div', 't-simple');
+    SIMPLE_DEFS.forEach(def => {
+        const row = h('div', 't-row simple-row');
+        const top = h('div', 't-top');
+        top.appendChild(h('label', 't-label', def.label));
+        const valEl = h('span', 't-value');
+        top.appendChild(valEl);
+        const range = document.createElement('input');
+        range.type = 'range';
+        range.className = 't-range';
+        if (def.isVolume) { range.min = -40; range.max = -6; range.step = 1; }
+        else { range.min = 0; range.max = 100; range.step = 1; }
+        range.addEventListener('input', () => {
+            const raw = parseFloat(range.value);
+            const p = def.isVolume ? raw : raw / 100;
+            def.apply(p, editingPreset.engine);
+            applyPreset(editingPreset);
+            valEl.textContent = def.isVolume ? FMT.db(getPath(editingPreset, 'volume')) : Math.round(raw) + '';
+        });
+        row.appendChild(top);
+        row.appendChild(range);
+        row.appendChild(h('div', 't-hint', def.hint));
+        row.title = def.hint;
+        simpleBox.appendChild(row);
+        simpleControls[def.id] = { range, value: valEl, def };
+    });
+}
+
+// ---------- 高级模式构建（按 声音/包络/滤波/效果/全局 折叠；"更多"为滤波内子折叠） ----------
+function buildAdvanced() {
+    advancedBox = h('div', 't-advanced');
+    const groups = ['声音', '包络', '滤波', '效果', '全局'];
+    groups.forEach(g => {
+        const body = h('div', 't-fold-body');
+        ADV_DEFS.filter(d => d.group === g).forEach(def => {
+            const row = h('div', 't-row adv-row');
+            row.title = def.hint;
+            const top = h('div', 't-top');
+            top.appendChild(h('label', 't-label', def.label));
+            row.appendChild(top);
+            bindAdvRow(def, row);
+            body.appendChild(row);
+        });
+        // 滤波组：把"更多"的三个参数放进子折叠，追加到该组 body 末尾
+        if (g === '滤波') {
+            const moreBody = h('div', 't-fold-body');
+            ADV_DEFS.filter(d => d.group === '更多').forEach(def => {
+                const row = h('div', 't-row adv-row');
+                row.title = def.hint;
+                row.appendChild((() => { const t = h('div', 't-top'); t.appendChild(h('label', 't-label', def.label)); return t; })());
+                bindAdvRow(def, row);
+                moreBody.appendChild(row);
+            });
+            body.appendChild(makeFold('更多（滤波包络）', moreBody, '更多'));
+        }
+        advancedBox.appendChild(makeFold(g, body, g));
+    });
+}
+
+// ---------- 模式切换 ----------
+let modeSwitch, simpleTab, advancedTab;
+function setMode(simple) {
+    simpleMode = simple;
+    simpleBox.style.display = simple ? '' : 'none';
+    advancedBox.style.display = simple ? 'none' : '';
+    simpleTab.classList.toggle('active', simple);
+    advancedTab.classList.toggle('active', !simple);
+    syncControls();
 }
 
 // ---------- 组装整个 body ----------
 function buildPanel() {
     timbreBody.innerHTML = '';
-
     timbreBody.appendChild(h('div', 't-section-label', '选择预设'));
     timbreBody.appendChild(presetSelect);
     timbreBody.appendChild(nameInput);
 
-    // 波形
-    timbreBody.appendChild(h('div', 't-section-label', '波形：声音的底子'));
-    timbreBody.appendChild(buildEnumRow('波形类型', 'osc.wave', WAVE_LABELS));
+    modeSwitch = h('div', 't-mode-switch');
+    simpleTab = h('button', 't-mode-btn', '简易');
+    advancedTab = h('button', 't-mode-btn', '高级');
+    modeSwitch.appendChild(simpleTab);
+    modeSwitch.appendChild(advancedTab);
+    simpleTab.addEventListener('click', () => setMode(true));
+    advancedTab.addEventListener('click', () => setMode(false));
+    timbreBody.appendChild(modeSwitch);
 
-    // 滑块（按定义，遇到 group 先插分组标题；滤波类型插在滤波组前）
-    SLIDER_DEFS.forEach(def => {
-        if (def.group) {
-            if (def.key === 'filt.cutoff') {
-                timbreBody.appendChild(h('div', 't-section-label', def.group));
-                timbreBody.appendChild(buildEnumRow('滤波类型', 'filt.type', FILTER_LABELS));
-            } else {
-                timbreBody.appendChild(h('div', 't-section-label', def.group));
-            }
-        }
-        timbreBody.appendChild(buildSliderRow(def));
-    });
+    buildSimple();
+    buildAdvanced();
+    timbreBody.appendChild(simpleBox);
+    timbreBody.appendChild(advancedBox);
 
     // 操作按钮
     const btnRow1 = h('div', 't-btn-row');
     const auditionBtn = h('button', 'pbtn primary', '试听 do-mi-sol');
     const resetBtn = h('button', 'pbtn', '恢复默认');
-    btnRow1.appendChild(auditionBtn);
-    btnRow1.appendChild(resetBtn);
+    btnRow1.appendChild(auditionBtn); btnRow1.appendChild(resetBtn);
 
     const btnRow2 = h('div', 't-btn-row');
     const saveAsBtn = h('button', 'pbtn', '另存为我的音色');
     const overwriteBtn = h('button', 'pbtn', '覆盖保存');
     const delBtn = h('button', 'pbtn danger', '删除');
-    btnRow2.appendChild(saveAsBtn);
-    btnRow2.appendChild(overwriteBtn);
-    btnRow2.appendChild(delBtn);
+    btnRow2.appendChild(saveAsBtn); btnRow2.appendChild(overwriteBtn); btnRow2.appendChild(delBtn);
 
     const btnRow3 = h('div', 't-btn-row');
     const exportBtn = h('button', 'pbtn', '导出预设');
     const importBtn = h('button', 'pbtn', '导入预设');
     const shareBtn = h('button', 'pbtn', '分享到社区');
-    btnRow3.appendChild(exportBtn);
-    btnRow3.appendChild(importBtn);
-    btnRow3.appendChild(shareBtn);
+    btnRow3.appendChild(exportBtn); btnRow3.appendChild(importBtn); btnRow3.appendChild(shareBtn);
     const importFile = document.createElement('input');
     importFile.type = 'file';
     importFile.accept = 'application/json,.json';
@@ -210,7 +372,6 @@ function buildPanel() {
     timbreBody.appendChild(importFile);
     timbreBody.appendChild(tipEl);
 
-    // ----- 事件 -----
     auditionBtn.addEventListener('click', audition);
     resetBtn.addEventListener('click', resetDefault);
     saveAsBtn.addEventListener('click', saveAsNew);
@@ -219,7 +380,6 @@ function buildPanel() {
     exportBtn.addEventListener('click', exportCurrent);
     importBtn.addEventListener('click', () => importFile.click());
     shareBtn.addEventListener('click', () => flashTip('「分享到社区」按钮已预留，后端尚未接入，当前为纯前端版本'));
-
     importFile.addEventListener('change', e => {
         const file = e.target.files[0];
         if (!file) return;
@@ -230,12 +390,31 @@ function buildPanel() {
     });
 }
 
-// 把当前控件值同步到界面（切换预设 / 初始化时）
+// ---------- 按引擎显隐 ----------
+function refreshVisibility() {
+    const eng = editingPreset.engine;
+    // 高级
+    ADV_DEFS.forEach(def => {
+        const c = advControls[def.path];
+        const row = c ? (c.enum || c.range).closest('.t-row') : null;
+        if (row) row.style.display = def.engines.includes(eng) ? '' : 'none';
+    });
+    // 简易
+    SIMPLE_DEFS.forEach(def => {
+        const c = simpleControls[def.id];
+        const row = c ? c.range.closest('.t-row') : null;
+        if (row) row.style.display = def.engines.includes(eng) ? '' : 'none';
+    });
+}
+
+// 把当前控件值同步到界面（切换预设 / 模式 / 初始化时）
 function syncControls() {
     presetSelect.value = selectedId;
     nameInput.value = editingPreset.name;
-    Object.keys(controls).forEach(path => {
-        const c = controls[path];
+    const eng = editingPreset.engine;
+
+    Object.keys(advControls).forEach(path => {
+        const c = advControls[path];
         const v = getPath(editingPreset, path);
         if (c.range) {
             c.range.value = v;
@@ -244,6 +423,19 @@ function syncControls() {
             c.enum.value = v;
         }
     });
+    Object.keys(simpleControls).forEach(id => {
+        const c = simpleControls[id];
+        const def = c.def;
+        if (def.isVolume) {
+            c.range.value = def.read(eng);
+            c.value.textContent = FMT.db(getPath(editingPreset, 'volume'));
+        } else {
+            const p = def.read(eng);
+            c.range.value = Math.round(p * 100);
+            c.value.textContent = Math.round(p * 100) + '';
+        }
+    });
+    refreshVisibility();
 }
 
 function isCurrentBuiltIn() {
@@ -338,7 +530,7 @@ function importPresetText(text) {
     }
     let p;
     try {
-        p = importPresetFromFile(data);   // 强制 builtIn=false、重新生成 id、越界限制、未知忽略
+        p = importPresetFromFile(data);
     } catch (e) {
         flashTip('导入失败：' + e.message, true);
         return;
@@ -364,12 +556,25 @@ function loadUserPresets(selectAfter) {
     }).catch(err => flashTip('读取我的音色失败：' + err.message, true));
 }
 
+function selectPreset(id) {
+    const p = findPresetById(id);
+    if (!p) return;
+    selectedId = p.id;
+    editingPreset = clonePreset(p);
+    applyPreset(editingPreset);
+    syncControls();
+    setManageAvailability();
+}
+
+function findPresetById(id) {
+    const all = BUILT_IN_PRESETS.concat(userPresets);
+    return all.filter(p => p.id === id)[0] || null;
+}
+
 // 根据当前是否内置，切换覆盖/删除按钮可用性
 function setManageAvailability() {
     const builtIn = isCurrentBuiltIn();
-    const btns = timbreBody.querySelectorAll('.pbtn');
-    // 通过文本定位覆盖/删除按钮，避免再存额外引用
-    btns.forEach(b => {
+    timbreBody.querySelectorAll('.pbtn').forEach(b => {
         if (b.textContent === '覆盖保存' || b.textContent === '删除') {
             b.disabled = builtIn;
             b.classList.toggle('is-disabled', builtIn);
@@ -386,6 +591,6 @@ timbreHead.addEventListener('click', () => {
 // ---------- 初始化 ----------
 buildPanel();
 buildSelect();
-syncControls();
+setMode(true);
 setManageAvailability();
 loadUserPresets();

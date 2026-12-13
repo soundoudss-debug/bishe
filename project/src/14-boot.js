@@ -65,7 +65,6 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         startScreen.style.opacity = '0';
         setTimeout(() => startScreen.style.display = 'none', 500);
         document.getElementById('video-container').classList.add('active');
-        document.getElementById('hint').classList.add('active');
         document.getElementById('mode-tabs').classList.add('active');
         document.getElementById('gesture-demo').classList.add('active');
         document.getElementById('gesture-demo-label').classList.add('active');

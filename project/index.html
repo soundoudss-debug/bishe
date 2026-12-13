@@ -3,6 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <title>手势音乐可视化 - 探索+学习 Demo</title>
+    <!-- 免费可商用字体：标题 Cormorant Garamond（OFL），窄体标签 Barlow Condensed（OFL） -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Barlow+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- 设计变量在前，主样式可引用变量 -->
+    <link rel="stylesheet" href="styles/tokens.css">
     <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
@@ -14,80 +20,117 @@
         <button id="start-btn">启动摄像头</button>
     </div>
 
-    <!-- 模式切换 -->
-    <div id="mode-tabs">
-        <button class="tab active" data-mode="explore">探索 Explore</button>
-        <button class="tab" data-mode="learn">学习 Learn</button>
-        <button class="tab" data-mode="create">创作 Create</button>
+    <!-- ===== 灰色舞台边距：四周灰色遮罩条，中央露出近黑面板（纯装饰，不拦截点击） ===== -->
+    <div class="gutter gutter-t" aria-hidden="true"></div>
+    <div class="gutter gutter-r" aria-hidden="true"></div>
+    <div class="gutter gutter-b" aria-hidden="true"></div>
+    <div class="gutter gutter-l" aria-hidden="true"></div>
+
+    <!-- ===== 黑色舞台面板：灰边距内的近黑区域 ===== -->
+    <div id="stage">
+        <!-- 极细竖向分割线纹理（CSS 渐变实现） -->
+        <div class="stage-lines" aria-hidden="true"></div>
+
+        <!-- 流动红色氛围背景：独立层，半透明，不影响主视觉与交互（pointer-events:none） -->
+        <div id="flow-bg" aria-hidden="true">
+            <div class="flow f-spot"></div>
+            <div class="flow f-band"></div>
+            <div class="flow f-silk"></div>
+            <div class="flow f-lines"></div>
+        </div>
+
+        <!-- 顶部导航：左 logo，中栏目，右摄像头 -->
+        <header id="topbar">
+            <div class="brand">
+                <span class="brand-name">手势音乐</span>
+            </div>
+
+            <!-- 模式切换（导航栏目） -->
+            <nav id="mode-tabs">
+                <button class="tab active" data-mode="explore">探索</button>
+                <button class="tab" data-mode="learn">学习</button>
+                <button class="tab" data-mode="create">创作</button>
+            </nav>
+        </header>
+
+        <!-- 摄像头预览（右上角，导航下方） -->
+        <div id="video-container">
+            <video id="video" autoplay playsinline muted></video>
+            <div id="status">等待手势...</div>
+        </div>
+
+        <!-- 左下装饰细线 -->
+        <div id="stage-rule" aria-hidden="true"></div>
+
+        <!-- 音符大字（探索模式，沿用当前音符视觉） -->
+        <div id="note-display">Do</div>
+
+        <!-- 无效手势提示 -->
+        <div id="gesture-warning">未识别到有效手势</div>
+
+        <!-- 手势教程：默认折叠成一行标签，点击展开（纯 CSS checkbox 控制，无 JS） -->
+        <input type="checkbox" id="gesture-toggle" class="gesture-toggle" checked>
+        <label for="gesture-toggle" id="gesture-demo-label">手势教程</label>
+        <div id="gesture-demo">
+            <img class="show" src="../assets/gesture-do.png" alt="Do 五指张开">
+            <img src="../assets/gesture-re.png" alt="Re 伸拇指">
+            <img src="../assets/gesture-mi.png" alt="Mi 伸食指">
+            <img src="../assets/gesture-fa.png" alt="Fa 伸中指">
+            <img src="../assets/gesture-sol.png" alt="Sol 伸无名指">
+            <img src="../assets/gesture-la.png" alt="La 伸小指">
+            <img src="../assets/gesture-si.png" alt="Si 拇指加食指">
+            <div id="gd-caption">Do-五指</div>
+        </div>
+
+        <!-- 学习模式面板 -->
+        <div id="learn-panel">
+            <div id="score-cards"></div>
+            <div id="learn-status"></div>
+            <div id="learn-btns">
+                <button id="demo-btn" class="lbtn primary">播放示范</button>
+                <button id="reset-btn" class="lbtn">重新开始</button>
+            </div>
+        </div>
+
+        <!-- 创作模式：录制控制台 + 作品库 -->
+        <div id="create-panel">
+            <div id="rec-status-row">
+                <span id="rec-dot"></span>
+                <span id="rec-state-text">待机</span>
+                <span id="rec-time">00:00.0</span>
+            </div>
+            <div id="rec-title-row">
+                <input id="title-input" type="text" placeholder="给作品命名（可留空）" maxlength="40">
+            </div>
+            <div id="rec-btns">
+                <button id="rec-btn"   class="rbtn rec">录制</button>
+                <button id="pause-btn" class="rbtn pause" disabled>暂停</button>
+                <button id="stop-btn"  class="rbtn stop" disabled>停止录制</button>
+                <button id="play-btn"  class="rbtn play" disabled>快速播放</button>
+            </div>
+            <div id="rec-tool-row">
+                <button id="import-btn" class="tbtn">导入 JSON</button>
+                <input id="import-file" type="file" accept="application/json,.json" hidden>
+                <button id="publish-btn" class="tbtn">发布到社区</button>
+            </div>
+            <div id="rec-seg-info">尚无作品</div>
+            <div id="works-list"></div>
+        </div>
+
     </div>
 
-    <!-- 摄像头预览 -->
-    <div id="video-container">
-        <video id="video" autoplay playsinline muted></video>
-        <div id="status">等待手势...</div>
-    </div>
-
-    <!-- 音符大字（探索模式） -->
-    <div id="note-display">Do</div>
-
-    <!-- 无效手势提示 -->
-    <div id="gesture-warning">未识别到有效手势</div>
-
-    <!-- 底部提示 -->
-    <div id="hint">Do-五指 · Re-拇指 · Mi-食指 · Fa-中指 · Sol-无名指 · La-小指 · Si-拇指+食指　|　每音后先握拳复位</div>
-
-    <!-- 手势示范小动画 -->
-    <div id="gesture-demo-label">手心正对摄像头做手势</div>
-    <div id="gesture-demo">
-        <img class="show" src="../assets/gesture-do.png" alt="Do 五指张开">
-        <img src="../assets/gesture-re.png" alt="Re 伸拇指">
-        <img src="../assets/gesture-mi.png" alt="Mi 伸食指">
-        <img src="../assets/gesture-fa.png" alt="Fa 伸中指">
-        <img src="../assets/gesture-sol.png" alt="Sol 伸无名指">
-        <img src="../assets/gesture-la.png" alt="La 伸小指">
-        <img src="../assets/gesture-si.png" alt="Si 拇指加食指">
-        <div id="gd-caption">Do-五指</div>
-    </div>
-
-    <!-- 学习模式面板 -->
-    <div id="learn-panel">
-        <div id="score-cards"></div>
-        <div id="learn-status"></div>
-        <div id="learn-btns">
-            <button id="demo-btn" class="lbtn primary">播放示范</button>
-            <button id="reset-btn" class="lbtn">重新开始</button>
-        </div>
-    </div>
-
-    <!-- 创作模式：录制控制台 + 作品库 -->
-    <div id="create-panel">
-        <div id="rec-status-row">
-            <span id="rec-dot"></span>
-            <span id="rec-state-text">待机</span>
-            <span id="rec-time">00:00.0</span>
-        </div>
-        <div id="rec-title-row">
-            <input id="title-input" type="text" placeholder="给作品命名（可留空）" maxlength="40">
-        </div>
-        <div id="rec-btns">
-            <button id="rec-btn"   class="rbtn rec">录制</button>
-            <button id="pause-btn" class="rbtn pause" disabled>暂停</button>
-            <button id="stop-btn"  class="rbtn stop" disabled>停止录制</button>
-            <button id="play-btn"  class="rbtn play" disabled>快速播放</button>
-        </div>
-        <div id="rec-tool-row">
-            <button id="import-btn" class="tbtn">导入 JSON</button>
-            <input id="import-file" type="file" accept="application/json,.json" hidden>
-            <button id="publish-btn" class="tbtn">发布到社区</button>
-        </div>
-        <div id="rec-seg-info">尚无作品</div>
-        <div id="works-list"></div>
-    </div>
-
-    <!-- 音色调参面板：可展开收起，固定在右侧摄像头下方，不遮挡摄像头画面 -->
+    <!-- 音色调参：浮于灰色边框上方，不被遮挡 -->
     <div id="timbre-dock">
         <div id="timbre-head">
-            <span id="timbre-head-title">🎵 音色调参</span>
+            <span id="timbre-head-title">
+                <svg class="head-ic" width="14" height="14" viewBox="0 0 14 14" fill="none"
+                     stroke="currentColor" stroke-width="1.2" aria-hidden="true">
+                    <line x1="2" y1="9" x2="2" y2="5"/>
+                    <line x1="7" y1="11" x2="7" y2="3"/>
+                    <line x1="12" y1="8" x2="12" y2="6"/>
+                </svg>
+                音色调参
+            </span>
             <span id="timbre-head-arrow">▸</span>
         </div>
         <div id="timbre-body"></div>
