@@ -39,53 +39,56 @@ input, select { font-family: inherit; }
     );
 }
 
-/* ---------- 流动红色氛围背景（独立层，半透明，不抢主视觉） ---------- */
+/* ---------- 流动红色氛围背景（独立层，存在感弱，不抢主视觉） ---------- */
 #flow-bg {
     position: absolute; inset: 0; z-index: 2;
     overflow: hidden; pointer-events: none;
-    opacity: 0.85;   /* 整体克制，最亮也不刺眼 */
+    opacity: 0.75;   /* 按确认值调整 */
+    /* 中央遮罩：中心小范围保持纯黑，红光靠外开始淡入 */
+    -webkit-mask-image: radial-gradient(ellipse 72% 72% at 50% 46%, transparent 28%, #000 100%);
+            mask-image: radial-gradient(ellipse 72% 72% at 50% 46%, transparent 28%, #000 100%);
 }
 .flow {
     position: absolute; inset: -8%;
     opacity: 0;
 }
 
-/* 形态 1：径向柔光斑（左右两个椭圆光晕） */
+/* 形态 1：径向柔光斑（光斑往两侧收，中央留黑） */
 .f-spot {
     background:
-        radial-gradient(ellipse 38% 55% at 22% 50%, rgba(232, 40, 58, 0.55), transparent 70%),
-        radial-gradient(ellipse 38% 55% at 78% 55%, rgba(232, 40, 58, 0.5), transparent 70%);
-    filter: blur(30px);
+        radial-gradient(ellipse 32% 48% at 16% 50%, rgba(var(--accent-rgb), 0.3), transparent 70%),
+        radial-gradient(ellipse 32% 48% at 84% 55%, rgba(var(--accent-rgb), 0.28), transparent 70%);
+    filter: blur(40px);
     animation: morph 24s linear infinite, spotMove 6s ease-in-out infinite alternate;
 }
 
-/* 形态 2：横向柔雾光带 */
+/* 形态 2：横向柔雾光带（更淡更虚） */
 .f-band {
     background:
-        linear-gradient(to bottom, transparent 20%, rgba(232, 40, 58, 0.42) 38%, transparent 52%),
-        linear-gradient(to bottom, transparent 58%, rgba(232, 40, 58, 0.32) 72%, transparent 88%);
-    filter: blur(28px);
+        linear-gradient(to bottom, transparent 20%, rgba(var(--accent-rgb), 0.26) 38%, transparent 52%),
+        linear-gradient(to bottom, transparent 58%, rgba(var(--accent-rgb), 0.2) 72%, transparent 88%);
+    filter: blur(36px);
     animation: morph 24s linear infinite, bandMove 5s ease-in-out infinite alternate;
 }
 
-/* 形态 3：丝缎流动曲线（多层模糊光斑 + 旋转） */
+/* 形态 3：丝缎流动（透明度降低，模糊加大） */
 .f-silk {
     background:
-        radial-gradient(ellipse 60% 40% at 50% 28%, rgba(232, 40, 58, 0.6), transparent 70%),
-        radial-gradient(ellipse 50% 45% at 38% 74%, rgba(232, 40, 58, 0.45), transparent 70%),
-        radial-gradient(ellipse 40% 35% at 72% 62%, rgba(255, 120, 130, 0.35), transparent 70%);
-    filter: blur(24px);
+        radial-gradient(ellipse 55% 38% at 50% 26%, rgba(var(--accent-rgb), 0.34), transparent 70%),
+        radial-gradient(ellipse 46% 42% at 36% 74%, rgba(var(--accent-rgb), 0.26), transparent 70%),
+        radial-gradient(ellipse 36% 32% at 74% 62%, rgba(var(--accent-rgb), 0.22), transparent 70%);
+    filter: blur(34px);
     animation: morph 24s linear infinite, silkMove 7s ease-in-out infinite alternate;
 }
 
-/* 形态 4：水平拉丝（细条纹 + 底部红光） */
+/* 形态 4：水平拉丝（条纹与底部光都减弱） */
 .f-lines {
     background-image:
         repeating-linear-gradient(to bottom,
-            rgba(232, 40, 58, 0.3) 0, rgba(232, 40, 58, 0.3) 1px,
+            rgba(var(--accent-rgb), 0.18) 0, rgba(var(--accent-rgb), 0.18) 1px,
             transparent 1px, transparent 10px),
-        radial-gradient(ellipse 80% 55% at 80% 92%, rgba(232, 40, 58, 0.6), transparent 70%);
-    filter: blur(1.5px);
+        radial-gradient(ellipse 76% 52% at 82% 92%, rgba(var(--accent-rgb), 0.34), transparent 70%);
+    filter: blur(2px);
     animation: morph 24s linear infinite, linesMove 4s ease-in-out infinite alternate;
 }
 
@@ -305,8 +308,8 @@ body.create-mode #create-panel { display: block; }
 #rec-dot.playing { background: #d0d0d0; }
 @keyframes recPulse {
     0%   { box-shadow: 0 0 0 0 var(--accent-soft); }
-    50%  { box-shadow: 0 0 0 8px rgba(232, 40, 58, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(232, 40, 58, 0); }
+    50%  { box-shadow: 0 0 0 8px rgba(var(--accent-rgb), 0); }
+    100% { box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0); }
 }
 #rec-state-text { font-family: var(--font-cond); font-size: 13px; letter-spacing: 0.1em; color: var(--ink-60); }
 #rec-time { margin-left: auto; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -478,3 +481,48 @@ body.create-mode #create-panel { display: block; }
     transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 #start-btn:hover { background: var(--accent); border-color: var(--accent); }
+
+/* ---------- 主题色切换（导航栏目最左侧，圆点显示当前色） ---------- */
+#theme-switch-wrap { position: relative; display: flex; align-items: center; align-self: center; }
+#theme-switch {
+    width: 22px; height: 22px;
+    display: flex; align-items: center; justify-content: center;
+    border: var(--line) solid var(--control-border); border-radius: 50%;
+    transition: border-color var(--dur-fast) var(--ease);
+}
+#theme-switch:hover { border-color: var(--hairline-strong); }
+#theme-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    transition: background var(--dur-fast) var(--ease);
+}
+
+/* 选色弹层：近黑底 + 1px 细线，无阴影无大圆角 */
+#theme-popover {
+    position: absolute; top: calc(100% + 12px); left: 0; z-index: var(--z-overlay);
+    min-width: 116px; padding: 6px;
+    background: var(--panel-bg); border: var(--line) solid var(--hairline-strong);
+    border-radius: var(--radius);
+    opacity: 0; transform: translateY(-4px); pointer-events: none;
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+#theme-switch-wrap.open #theme-popover {
+    opacity: 1; transform: translateY(0); pointer-events: auto;
+}
+.theme-opt {
+    width: 100%; display: flex; align-items: center; gap: 10px;
+    padding: 7px 8px;
+    border: var(--line) solid transparent; border-radius: var(--radius);
+    color: var(--ink-60);
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.theme-opt:hover { color: var(--ink); }
+.theme-opt .swatch {
+    width: 12px; height: 12px; flex: none;
+    border-radius: var(--radius); border: var(--line) solid rgba(255, 255, 255, 0.25);
+}
+.theme-opt .sw-name {
+    font-family: var(--font-cond); font-size: 12px; letter-spacing: var(--track-label);
+}
+/* 选中态：文字变白 + 主题色细线框；主题色只出现在小色块与细线上 */
+.theme-opt.selected { color: var(--ink); border-color: var(--accent); }

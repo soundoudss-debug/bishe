@@ -45,8 +45,15 @@
                 <span class="brand-name">手势音乐</span>
             </div>
 
-            <!-- 模式切换（导航栏目） -->
+            <!-- 模式切换（导航栏目）；最左侧为主题色切换 -->
             <nav id="mode-tabs">
+                <div id="theme-switch-wrap">
+                    <button id="theme-switch" type="button" aria-label="切换主题色"
+                            aria-expanded="false" aria-controls="theme-popover">
+                        <span id="theme-dot"></span>
+                    </button>
+                    <div id="theme-popover" role="listbox" aria-label="选择主题色"></div>
+                </div>
                 <button class="tab active" data-mode="explore">探索</button>
                 <button class="tab" data-mode="learn">学习</button>
                 <button class="tab" data-mode="create">创作</button>
@@ -163,6 +170,7 @@
     <script src="src/21-timbre-panel.js"></script>
     <script src="src/12-create.js"></script>
     <script src="src/13-mode-switch.js"></script>
+    <script src="src/22-theme.js"></script>
     <script src="src/14-boot.js"></script>
     <script src="src/15-resize.js"></script>
     <script src="src/16-status-ui.js"></script>
