@@ -1,8 +1,11 @@
 // ========== 全局参数配置 ==========
 // 所有可调参数集中在这里，注释里写明"调大/调小会怎样"，改参数不用翻业务代码。
+// 调试开关：默认关闭，仅当网址带 ?debug=1 时打开。
+const DEBUG_ON = new URLSearchParams(location.search).get('debug') === '1';
+
 const CONFIG = {
     // ----- 调试开关 -----
-    debug: true,             // 调试模式：true 时控制台打印每次停音原因和持续时间；正式演示请改为 false
+    debug: DEBUG_ON,         // true 时控制台打印每次停音原因和持续时间；通过 ?debug=1 开启
     // ----- 粒子球 / 画面参数 -----
     particleCount: 3000,      // 粒子数量：调大更密集但更吃性能，调小更流畅
     sphereRadius: 2,          // 粒子球初始半径

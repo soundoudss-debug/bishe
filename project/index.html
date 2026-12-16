@@ -57,6 +57,7 @@
                 <button class="tab active" data-mode="explore">探索</button>
                 <button class="tab" data-mode="learn">学习</button>
                 <button class="tab" data-mode="create">创作</button>
+                <button class="tab" data-mode="community">社区</button>
             </nav>
         </header>
 
@@ -124,6 +125,13 @@
             <div id="works-list"></div>
         </div>
 
+        <!-- 社区面板：顶部登录/用户区，主内容区，全局提示 -->
+        <div id="community-panel">
+            <div id="cm-auth"></div>
+            <div id="cm-content"></div>
+            <div id="cm-message"></div>
+        </div>
+
     </div>
 
     <!-- 音色调参：浮于灰色边框上方，不被遮挡 -->
@@ -143,13 +151,13 @@
         <div id="timbre-body"></div>
     </div>
 
-    <!-- MediaPipe 手势识别 -->
-    <script src="https://unpkg.com/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
-    <script src="https://unpkg.com/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <!-- MediaPipe 手势识别（本地 vendor，离线可用） -->
+    <script src="vendor/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="vendor/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <!-- Tone.js 音频 -->
-    <script src="https://unpkg.com/tone@14.8.49/build/Tone.js" crossorigin="anonymous"></script>
+    <script src="vendor/tone/build/Tone.js" crossorigin="anonymous"></script>
     <!-- Three.js（经典全局构建，等价替代原 importmap + import） -->
-    <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+    <script src="vendor/three/build/three.min.js"></script>
 
     <!-- 业务脚本：按依赖顺序加载，共享同一全局作用域 -->
     <script src="src/00-event-bus.js"></script>
@@ -168,6 +176,8 @@
     <script src="src/19-timbre.js"></script>
     <script src="src/20-preset-store.js"></script>
     <script src="src/21-timbre-panel.js"></script>
+    <script src="src/23-api-client.js"></script>
+    <script src="src/24-community.js"></script>
     <script src="src/12-create.js"></script>
     <script src="src/13-mode-switch.js"></script>
     <script src="src/22-theme.js"></script>

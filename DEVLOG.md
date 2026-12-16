@@ -861,3 +861,141 @@
 2. 逐个点选：导航下划线、摄像头载入描边、滑块圆点、录制红点、流动背景光晕等全部跟随变色，且主题色面积仍小、不抢眼。
 3. 选色后刷新页面，主题保持；点弹层外部或按 Esc 可收起。
 4. 手势弹奏、录制、回放、调参均正常，无延迟、无爆音，控制台无报错。
+
+# 社区后端（Node + Express + SQLite）
+
+## 92. 第①步概述与目录
+
+- 项目根新增 `server/`，Node + Express + better-sqlite3；前端 `project/` 完全未改，保持纯静态。
+- 服务监听 `127.0.0.1:3000`，同时提供 API（`/api`）与同源静态托管（`/project`、`/assets`），访问 `http://127.0.0.1:3000/project/index.html` 即同源、无跨域。
+- 依赖：express、better-sqlite3、bcryptjs、jsonwebtoken、cors、express-rate-limit（dev：nodemon）。better-sqlite3 预编译二进制安装成功，无需本机编译。
+- 目录：`config.js`（配置/上限）、`db.js`（连接+建表）、`schema.sql`、`lib/`（limits、sanitize-preset、sanitize-work）、`middleware/`（auth、error）、`routes/`（auth、works）、`data/app.db`。
+
+## 93. 数据表（5 张）
+
+- users（昵称唯一、密码哈希）、works（音符与音色各存 JSON，含冗余计数与索引）、likes（用户+作品唯一防重复）、comments（纯文本）、timbre_shares（第④步用，本步先建表）。
+- 开启 `foreign_keys=ON` 与 WAL；删作品级联删点赞评论。
+
+## 94. 接口与鉴权
+
+- 认证：`POST /api/auth/register|login`、`GET /api/auth/me`。密码 bcrypt 哈希；登录签发 JWT（7 天），前端以 Authorization Bearer 携带。
+- 作品：`POST /api/works`、`GET /api/works?sort=latest|hot&page&pageSize`（分页，列表只给摘要）、`GET /api/works/:id`、`DELETE /api/works/:id`（仅作者）。
+- 点赞：`POST /api/works/:id/like`（toggle，返 `{liked,likeCount}`）。
+- 评论：`GET|POST /api/works/:id/comments`。
+
+## 95. 服务端校验与安全
+
+- 上限：音符 ≤2000、时长 ≤5 分钟、请求体 ≤1MB、标题 ≤40、评论 ≤200、昵称 2~16（中英文/数字/下划线）、密码 6~32。
+- 音色：`lib/limits.js` 范围与前端 PRESET_LIMITS 一致，越界自动夹取（反馈 ≤.6、失真 ≤.8、默认 0），sampler 拒绝；改范围需前后端同步。
+- 全部 SQL 预编译占位符；昵称/评论纯文本，前端渲染用 textContent；全局限流 120/分，认证接口 10 次/10 分钟；统一错误处理不泄露堆栈。
+
+## 96. 本次改动文件
+
+- 新增整个 `server/`（含 package.json、index/config/db/schema、lib、middleware、routes、.gitignore）。
+- 本文件 DEVLOG.md。**未改任何 `project/` 前端文件，未提交 Git。**
+
+## 97. 验证情况（已自动完成）
+
+- 10 个 JS `node --check` 通过；启动自动建 5 表+索引；端到端 22 项全过（含 401/409/400/404 边界）。
+- 越界失真 0.9 被夹到 0.8；点赞 toggle 返回 true→false→true、计数 1→0→1，详情 liked 一致；服务日志无报错。
+
+# 第②步：前端社区页
+
+## 98. 新增与接入
+
+- 新增 `project/src/23-api-client.js`：接口客户端。同源（3000）走相对 `/api`，其它端口走 `http://127.0.0.1:3000/api`；JWT 与用户信息存 localStorage；封装 get/post/del，含统一错误提示与断连提示。
+- 新增 `project/src/24-community.js`：登录/注册、作品流（最新/最热、分页）、详情、点赞、评论、从本地 WorksStore 选作品发布、导入到我的作品、删除作品；用户文本一律 textContent 渲染。
+- `index.html`：新增「社区」tab、`#community-panel`（含 `#cm-auth/#cm-content/#cm-message`）及 23/24 脚本引用。
+- `main.css`：新增社区全套样式，沿用细线/无阴影/2px 圆角设计语言。
+- `13-mode-switch.js`：加 `community-mode` body class，进入社区调用 `Community.enter()`。
+- `12-create.js`：发布按钮接通 `Community.openPublish()`。
+
+## 99. 验证中发现并修复的问题
+
+1. 详情页缺少删除入口（后端 `DELETE /works/:id` 已就绪）：补「删除作品」按钮，仅当前登录用户 id 等于作者 id 时显示，带二次确认；新增 `.cm-mini.danger` 样式（沿用主题色，推到操作区右侧）。
+2. 删除后列表仍显示已删作品：原因是 `showList()` 只用旧数组重渲染；改为删除成功后 `loadList(true)` 重新拉取。
+3. 悬浮的 `#timbre-dock` 在社区模式遮挡发布/删除按钮：新增 `body.community-mode #timbre-dock { display:none; }`，社区模式隐藏，其他模式不受影响。
+
+## 100. 端到端验证结果（内置浏览器，已自动完成）
+
+- 社区 tab 切换与面板渲染正常；注册后自动登录，刷新后登录态保持；退出后用已有账号可重新登录，未登录仍可浏览作品。
+- 作品流：最新/最热排序正确（最热按点赞数）；详情页信息完整；点赞 toggle 与计数、评论发布与展示、导入到我的作品、从本地库发布作品均成功。
+- 删除作品：仅作者可见按钮，确认后数据库真实删除并自动刷新列表（已通过 API 回查确认）。
+- 校验：`24-community.js` `node --check` 通过；`main.css` 括号 248/248 平衡；控制台无报错。
+- 说明：内置浏览器无真实摄像头，启动屏为脚本隐藏后验证；真实用户在 Chrome 打开 `http://127.0.0.1:3000/project/index.html` 可直接走完整流程。
+
+# 第③步：种子数据与一键启动
+
+## 101. 新增脚本
+
+- `server/seed.js`：灌入演示数据。4 个用户、5 件可播放作品（七音音阶、小星星、上行琶音、回声练习、欢乐片段）、对应点赞与评论、2 条音色分享（为第④步预热）。
+  - 音符由旋律序列生成（每音起始间隔 500ms、持续 420ms），音色由默认预设派生、只改明确字段，全部合法可直接播放。
+  - 整个写入在一个事务内，末尾用子查询重算每件作品的 like_count/comment_count，保证冗余计数与点赞/评论表严格一致。
+  - 幂等：检测到 demo 用户已存在即跳过，重复运行不会重复插入。
+- `server/reset.js`：关闭本进程连接后删除 app.db 及 -shm/-wal 临时文件并重建空表；支持 `--seed` 参数在重置后自动接种子。文件被运行中的服务占用时给出明确提示。
+- 项目根 `启动社区.bat`：Windows 一键启动。检查 Node 是否安装；首次运行自动 `npm install`；启动后 3 秒自动打开浏览器，前台显示运行日志，关闭窗口或 Ctrl+C 即停止服务。
+
+## 102. 演示账号
+
+- 主账号：`demo` / `demo123`；其余账号（小林、阿星、音音）密码均为 `123456`。
+
+## 103. 验证结果（已自动完成）
+
+- `seed.js`、`reset.js` `node --check` 通过；`npm run reset` 成功清空并重建空库，`npm run seed` 写入 4 用户 5 作品，再次运行 seed 正确跳过。
+- API 回查：最新排序按时间、最热排序按点赞（3,3,2,1,0）均正确；各作品赞/评计数与设计一致；详情接口音符（如 do@0、re@500、mi@1000）与音色字段完整，时长 3420ms。
+- 内置浏览器进入社区：5 件作品的作者、时长、音符数、赞/评全部正确渲染，社区模式下音色面板自动隐藏、无遮挡。
+
+## 104. 本次改动文件
+
+- 新增 `server/seed.js`、`server/reset.js`、项目根 `启动社区.bat`；本文件 DEVLOG.md。
+- 未改任何前端 `project/` 业务文件与既有后端逻辑；未提交 Git。
+
+# 第④步：音色分享与管理员体系
+
+## 105. 角色字段与平滑迁移
+
+- users 表新增 `role`（默认 `member`，管理员为 `admin`）。schema.sql 建表直接带该列；db.js 启动时检查 `PRAGMA table_info(users)`，旧库缺列则自动 `ALTER TABLE ADD COLUMN`，新旧库均可重复执行、不丢数据。
+- 注册入口一律创建 member，无法自行注册管理员；JWT 与 /login、/me、register 的返回均带 role，鉴权中间件把 role 放到 req.user。
+
+## 106. 权限规则（后端强制，前端只控制显隐）
+
+- 删除作品：`admin` 或作者本人，否则 403。
+- 删除评论：新增 `DELETE /api/works/:id/comments/:commentId`，`admin` 或评论作者，否则 403；事务内删除并回维护 comment_count。
+- 普通用户即使绕过前端直接发请求，后端仍拦截，安全不依赖界面。
+
+## 107. 音色分享（timbres）
+
+- 新增 `server/routes/timbres.js`：`POST /timbres`（sanitize-preset 校验、重新生成 id、强制非内置）、`GET /timbres`（分页摘要）、`GET /timbres/:id`（完整预设）；index.js 挂载路由。
+- 前端 21 面板「分享到社区」按钮接通，登录后一键发布；社区页新增「作品 / 音色广场」二级切换，音色可「复制到我的音色」（生成独立新 id 存 PresetStore，受 50 个上限约束）。
+
+## 108. 验证结果（API + 内置浏览器，已自动完成）
+
+- API：member 删他人作品返回 403；admin 删他人作品返回 ok、计数 5→4；音色广场 2 条；随后已 reset --seed 恢复完整数据。
+- 浏览器：admin 进入他人作品可见「删除作品」与每条评论的「删除」；demo 进入他人作品，作品与他人评论均无删除按钮；音色广场两个音色正确，复制后原生 IndexedDB 确认写入「温暖三角」（新 id、builtIn=false）。
+- 修复边缘问题：详情页直接退出登录会按未登录状态重新渲染，删除按钮不再残留。
+- 全部改动 JS `node --check` 通过；main.css 括号 254/254 平衡；控制台无报错。
+
+## 109. 账号与本次改动文件
+
+- 管理员：`admin / admin123`；演示账号：`demo / demo123`；其余账号密码均为 `123456`。
+- 新增 `server/routes/timbres.js`；改 `server/schema.sql`、`db.js`、`index.js`、`middleware/auth.js`、`routes/auth.js`、`routes/works.js`、`seed.js`；改 `project/src/24-community.js`、`21-timbre-panel.js`、`project/styles/main.css`；本文件 DEVLOG.md。
+- 未改任何音频/手势/视觉核心逻辑；未提交 Git。
+
+# 音色广场：规格化试听（1-7 音）
+
+## 110. 独立试听链（与主音色完全隔离）
+
+- 在 24 内新增独立试听引擎：Limiter(-1dB) + voiceGain + Filter + 延时/合唱/失真/混响四个并行效果 + 可重建 engine，结构与主链一致但对象独立，全程不触碰全局 `audioChain`、`synth`、`currentPreset`，因此试听任何音色都不会改变当前弹奏音色。
+- 点击试听按钮先 `Tone.start()` 恢复音频上下文（点击本身是用户手势，满足浏览器自动播放策略），即使尚未点「启动摄像头」也能试听；完整 preset 首次按需拉取并按 id 缓存，重复试听不重复请求。
+- 引擎类型变化才重建，其余只改参数；拨弦（pluck）无可靠 release，用 voiceGain 在音长后 100ms 淡出停音，与主链处理一致。
+
+## 111. 规格化交互
+
+- 每个音色卡片下方一排 7 个等宽按钮，标签 1-7，对应 Do-Re-Mi-Fa-Sol-La-Si（C4-B4），悬停提示音名与音高；所有音色、所有音统一音长 0.4 秒，规格一致、便于横向对比。
+- 发声瞬间按钮加 `sounding` 态（主题色描边 + 主题色弱底），220ms 后恢复；样式使用主题色变量，切换 5 个主题色时试听按钮反馈同步变化。
+
+## 112. 验证与本次改动文件
+
+- 24 `node --check` 通过；main.css 括号 258/258 平衡；控制台无 warn/error。
+- 内置浏览器：两个音色的试听按钮均通过 MutationObserver 捕获到 `sounding` 类的添加与移除，证明 Tone 启动、preset 懒加载、发声调度整条成功路径执行；不同音色切换正常。
+- 改 `project/src/24-community.js`、`project/styles/main.css`；本文件 DEVLOG.md。未改任何后端与音频/手势/视觉核心逻辑；未提交 Git。

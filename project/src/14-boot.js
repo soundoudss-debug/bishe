@@ -43,7 +43,7 @@ document.getElementById('start-btn').addEventListener('click', async () => {
         buildSynthChain(DEFAULT_PRESET);
 
         const hands = new Hands({
-            locateFile: (file) => `https://unpkg.com/@mediapipe/hands/${file}`
+            locateFile: (file) => `vendor/hands/${file}`
         });
         hands.setOptions({
             maxNumHands: 1,

@@ -359,7 +359,9 @@ importFile.addEventListener('change', (e) => {
 });
 
 publishBtn.addEventListener('click', () => {
-    segInfo('「发布到社区」按钮已预留，后端尚未接入，当前为纯前端版本');
+    // 进入社区发布视图（未登录会在该视图内提示先登录）
+    if (window.Community) Community.openPublish();
+    else segInfo('社区模块未加载', true);
 });
 
 // ========== 按钮、状态灯、文案的统一刷新 ==========

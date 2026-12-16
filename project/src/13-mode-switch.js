@@ -9,6 +9,7 @@ function applyMode(m, prev) {
     mode = m;
     document.body.classList.toggle('learn-mode', m === 'learn');
     document.body.classList.toggle('create-mode', m === 'create');
+    document.body.classList.toggle('community-mode', m === 'community');
     tabEls.forEach(t => t.classList.toggle('active', t.dataset.mode === m));
     if (m === 'learn') {
         enterLearn();
@@ -21,6 +22,9 @@ function applyMode(m, prev) {
         if (recState !== 'idle') stopRecording();
         stopPlayback();
     }
+
+    // 进入社区：刷新登录态与作品流
+    if (m === 'community' && window.Community) Community.enter();
 }
 
 function switchMode(m) {

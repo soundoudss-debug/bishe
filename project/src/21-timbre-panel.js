@@ -379,7 +379,20 @@ function buildPanel() {
     delBtn.addEventListener('click', deleteCurrent);
     exportBtn.addEventListener('click', exportCurrent);
     importBtn.addEventListener('click', () => importFile.click());
-    shareBtn.addEventListener('click', () => flashTip('「分享到社区」按钮已预留，后端尚未接入，当前为纯前端版本'));
+    shareBtn.addEventListener('click', async () => {
+        if (!ApiClient.isLoggedIn()) {
+            flashTip('请先在社区登录，再分享音色', true);
+            return;
+        }
+        shareBtn.disabled = true;
+        try {
+            await ApiClient.post('/timbres', editingPreset);
+            flashTip('已分享到社区音色广场');
+        } catch (e) {
+            flashTip(e.message, true);
+        }
+        shareBtn.disabled = false;
+    });
     importFile.addEventListener('change', e => {
         const file = e.target.files[0];
         if (!file) return;
