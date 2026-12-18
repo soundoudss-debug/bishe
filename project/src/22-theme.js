@@ -15,7 +15,7 @@
         { id: 'green',  name: '翠绿', hex: '#34e08a', rgb: '52, 224, 138' },
         { id: 'violet', name: '蓝紫', hex: '#808bff', rgb: '128, 139, 255' }
     ];
-    const DEFAULT_ID = 'red';
+    const DEFAULT_ID = 'ice';
     const STORAGE_KEY = 'gesture-music-theme';
 
     const root = document.documentElement;
@@ -90,7 +90,7 @@
         if (e.key === 'Escape') closePopover();
     });
 
-    // 初始化：读取上次选择；无记录则用默认红（与 tokens.css 初始值一致）
+    // 初始化：读取上次选择；无记录则用默认冰蓝（与 tokens.css 初始值一致）
     let savedId = DEFAULT_ID;
     try { savedId = localStorage.getItem(STORAGE_KEY) || DEFAULT_ID; } catch (e) {}
     applyTheme(savedId, false);

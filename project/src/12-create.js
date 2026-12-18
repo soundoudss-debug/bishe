@@ -204,7 +204,11 @@ function playWork(work) {
     const events = [];
     work.notes.forEach(n => {
         const octave = normalizeOctave(n.octave);
-        events.push({ when: startCtx + n.startMs / 1000, type: 'attack', note: n.note, octave });
+        // dur 仅用于视觉桥接的持续时间；声音调度只读取 when/type/note/octave，不受影响。
+        events.push({
+            when: startCtx + n.startMs / 1000, type: 'attack',
+            note: n.note, octave, dur: n.endMs - n.startMs
+        });
         events.push({ when: startCtx + n.endMs / 1000, type: 'release', note: n.note, octave });
     });
     events.sort((a, b) => a.when - b.when);
@@ -233,6 +237,17 @@ function playWork(work) {
         while (visIdx < events.length && events[visIdx].when <= now) {
             const ev = events[visIdx++];
             setVisualNote(ev.type === 'attack' ? ev.note : null, ev.octave);
+            // Visual Studio 桥接：回放 attack/release 与精确时长、八度同步给新主题。
+            if (window.VisualMusic) {
+                if (ev.type === 'attack') {
+                    VisualMusic.notifyAttack({
+                        note: ev.note, octave: ev.octave,
+                        source: 'playback', durationMs: ev.dur
+                    });
+                } else {
+                    VisualMusic.notifyRelease({ source: 'playback' });
+                }
+            }
         }
         const elapsed = Math.max(0, (now - startCtx) * 1000);
         recTimeEl.textContent = fmtTime(Math.min(elapsed, work.durationMs));

@@ -47,6 +47,10 @@ async function playDemo() {
     for (let i = 0; i < SEQUENCE.length; i++) {
         cardEls[i].classList.add('current');
         pulse = 1; pulseNote = SEQUENCE[i];
+        // 视觉工作室桥接：只额外发通知，不改变发声与示范时序（约 380ms 短音）。
+        if (window.VisualMusic) {
+            VisualMusic.notifyAttack({ note: SEQUENCE[i], octave: 0, source: 'learn', durationMs: 380 });
+        }
         // 学习模块固定原八度，不受全局空格音高影响。
         synth.triggerAttackRelease(NOTE_STYLES[SEQUENCE[i]].pitch, '4n', undefined, { octave: 0 });
         await wait(430);
@@ -72,6 +76,9 @@ function learnOnGesture(g) {
     if (g === expected) {
         synth.triggerAttackRelease(NOTE_STYLES[g].pitch, '4n', undefined, { octave: 0 });
         pulse = 1; pulseNote = g;
+        if (window.VisualMusic) {
+            VisualMusic.notifyAttack({ note: g, octave: 0, source: 'learn', durationMs: 380 });
+        }
         card.classList.remove('current', 'error');
         card.classList.add('done');
         lStep++;
@@ -84,6 +91,7 @@ function learnOnGesture(g) {
     } else {
         card.classList.add('error');
         pulse = 0.5; pulseNote = 'err';
+        if (window.VisualMusic) VisualMusic.notifyError({ source: 'learn' });
         lWrong++;
         learnStatusEl.textContent = '这个音应是 ' + RULE_TEXT[expected] + '，握拳复位后再试';
     }

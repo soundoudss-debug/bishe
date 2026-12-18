@@ -11,13 +11,13 @@
     <!-- 设计变量在前，主样式可引用变量 -->
     <link rel="stylesheet" href="styles/tokens.css">
     <link rel="stylesheet" href="styles/main.css">
+    <!-- Visual Studio 多主题视觉面板（阶段二新增，不影响原有样式） -->
+    <link rel="stylesheet" href="styles/visual.css">
 </head>
 <body>
     <!-- 启动界面 -->
     <div id="start-screen">
-        <h1>手势音乐可视化 Demo</h1>
-        <p>手心正对摄像头：1-五指 · 2-拇指 · 3-食指 · 4-中指 · 5-无名指 · 6-小指 · 7-拇指+食指<br>
-           每奏一音后先握拳复位，再奏下一音　|　探索 Explore · 学习 Learn · 创作 Create</p>
+        <h1>音乐花园</h1>
         <button id="start-btn">启动摄像头</button>
     </div>
 
@@ -190,5 +190,12 @@
     <script src="src/15-resize.js"></script>
     <script src="src/16-status-ui.js"></script>
     <script src="src/17-keyboard.js"></script>
+
+    <!-- Visual Studio 视觉层：桥接 → 管理器 → 主题 → 面板（经典脚本，按序加载） -->
+    <script src="src/visual/visual-defaults.js"></script>
+    <script src="src/visual/visual-bridge.js"></script>
+    <script src="src/visual/visual-manager.js"></script>
+    <script src="src/visual/themes/geometry.js"></script>
+    <script src="src/visual/visual-panel.js"></script>
 </body>
 </html>

@@ -1,0 +1,237 @@
+/* ============================================================
+   Visual Studio 样式
+   1) 右侧折叠坞：与「音色调参」组成统一右栏，位于摄像头预览下方；
+   2) 自定义主题激活时淡出旧 CSS 氛围层；
+   3) 开屏「音乐花园」标题入场动画。
+   颜色/圆角/缓动全部引用 tokens.css。
+   ============================================================ */
+
+/* ---------- 自定义主题激活时淡出旧氛围层 ---------- */
+body.visual-fx-active #flow-bg,
+body.visual-fx-active .stage-lines {
+    opacity: 0 !important;
+    transition: opacity 0.45s var(--ease);
+}
+
+/* ---------- 右栏容器（摄像头下方，与原音色 dock 右缘对齐） ---------- */
+#right-dock-rail {
+    position: fixed;
+    top: 260px;
+    right: 48px;
+    z-index: 45;
+    width: 240px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: calc(100vh - 284px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: thin;
+    scrollbar-color: var(--hairline-strong) transparent;
+}
+#right-dock-rail::-webkit-scrollbar { width: 5px; }
+#right-dock-rail::-webkit-scrollbar-thumb { background: var(--hairline-strong); }
+
+/* 音色 dock 原本是独立 fixed 定位；移入右栏后改为正常流，宽度统一 */
+#right-dock-rail #timbre-dock,
+#right-dock-rail #visual-dock {
+    position: static;
+    top: auto;
+    right: auto;
+    width: auto;
+    flex: none;
+}
+
+/* 社区模式隐藏整条右栏（音色 dock 原有隐藏规则也仍然生效） */
+body.community-mode #right-dock-rail { display: none; }
+
+/* ---------- 视觉工作室折叠坞（视觉语言与音色 dock 一致） ---------- */
+#visual-dock {
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: rgba(14, 14, 16, 0.97);
+    font-family: var(--font-body);
+}
+
+#vs-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: var(--line) solid var(--hairline);
+    cursor: pointer;
+    user-select: none;
+}
+#vs-head-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-cond);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+}
+#vs-head-title .head-ic { display: block; color: var(--ink-60); }
+#vs-head-arrow {
+    font-size: 12px;
+    color: var(--ink-60);
+    transition: transform var(--dur-fast) var(--ease);
+}
+#visual-dock.open #vs-head-arrow { transform: rotate(90deg); }
+
+#vs-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height var(--dur-mid) var(--ease);
+}
+#visual-dock.open #vs-body {
+    max-height: 46vh;
+    overflow-y: auto;
+}
+#vs-body::-webkit-scrollbar { width: 5px; }
+#vs-body::-webkit-scrollbar-thumb { background: var(--hairline-strong); }
+
+.vs-group { padding: 12px 14px 2px; }
+.vs-label {
+    display: block; margin-bottom: 8px;
+    font-family: var(--font-cond); font-size: 11px;
+    letter-spacing: 0.16em; color: var(--ink-60);
+}
+
+/* ---------- 主题选择网格 ---------- */
+.vs-theme-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+}
+.vs-theme-btn {
+    padding: 8px 4px;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--control-bg);
+    color: var(--ink-60);
+    font-size: 12px; letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease),
+            color var(--dur-fast) var(--ease),
+            border-color var(--dur-fast) var(--ease);
+}
+.vs-theme-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); color: var(--ink); }
+.vs-theme-btn.active {
+    color: var(--ink); border-color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.12);
+}
+.vs-theme-btn.is-soon { opacity: 0.32; cursor: not-allowed; }
+
+/* ---------- 颜色选择 ---------- */
+.vs-color-row { display: flex; gap: 8px; }
+.vs-color {
+    flex: 1; display: flex; flex-direction: column; gap: 6px;
+    font-size: 11px; color: var(--ink-60);
+}
+.vs-color input[type="color"] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 30px; padding: 0;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--control-bg); cursor: pointer;
+}
+.vs-color input[type="color"]::-webkit-color-swatch-wrapper { padding: 3px; }
+.vs-color input[type="color"]::-webkit-color-swatch { border: none; border-radius: 1px; }
+.vs-color input[type="color"]::-moz-color-swatch { border: none; border-radius: 1px; }
+
+/* ---------- 滑块行 ---------- */
+.vs-row { padding: 8px 0; border-bottom: var(--line) solid var(--hairline); }
+.vs-row:last-child { border-bottom: none; }
+.vs-row-top {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px;
+}
+.vs-row-label {
+    font-family: var(--font-cond); font-size: 12px;
+    letter-spacing: 0.1em; color: var(--ink);
+}
+.vs-row-value {
+    font-size: 11px; font-variant-numeric: tabular-nums;
+    color: var(--ink-60);
+}
+.vs-range {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 1px;
+    background: var(--hairline-strong); outline: none; cursor: pointer;
+}
+.vs-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+}
+.vs-range::-moz-range-thumb {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent); border: none; cursor: pointer;
+}
+
+/* ---------- 分段选择（性能档） ---------- */
+.vs-seg {
+    display: flex; border: var(--line) solid var(--control-border);
+    border-radius: var(--radius); overflow: hidden;
+}
+.vs-seg-btn {
+    flex: 1; padding: 7px 0;
+    font-size: 12px; color: var(--ink-60);
+    background: transparent; cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.vs-seg-btn + .vs-seg-btn { border-left: var(--line) solid var(--hairline); }
+.vs-seg-btn:hover { color: var(--ink); }
+.vs-seg-btn.active { background: var(--control-bg); color: var(--ink); }
+
+/* ---------- 重置与提示 ---------- */
+.vs-reset {
+    display: block; width: calc(100% - 28px); margin: 14px 14px 0;
+    padding: 8px 0;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: var(--control-bg);
+    color: var(--ink-60); font-size: 12px; letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.vs-reset:hover { background: rgba(255, 255, 255, 0.12); color: var(--ink); }
+
+.vs-hint {
+    margin: 10px 14px 0;
+    font-size: 11px; line-height: 1.5; color: var(--ink-40);
+}
+
+/* ---------- 开屏「音乐花园」标题入场 ---------- */
+#start-screen h1 {
+    animation: garden-title-in 1.15s var(--ease) both;
+}
+#start-btn {
+    animation: garden-fade-up 0.8s 0.35s var(--ease) both;
+}
+@keyframes garden-title-in {
+    0% {
+        opacity: 0;
+        transform: translateY(28px);
+        letter-spacing: 0.34em;
+        filter: blur(12px);
+    }
+    60% { filter: blur(0); }
+    100% {
+        opacity: 1;
+        transform: translateY(0);
+        letter-spacing: 0.08em;
+        filter: blur(0);
+    }
+}
+@keyframes garden-fade-up {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #start-screen h1, #start-btn { animation: none; }
+}
+
+/* ---------- 窄屏适配 ---------- */
+@media (max-width: 720px) {
+    #right-dock-rail { right: 20px; width: min(72vw, 240px); }
+}
