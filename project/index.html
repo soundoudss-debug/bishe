@@ -17,8 +17,16 @@
 <body>
     <!-- 启动界面 -->
     <div id="start-screen">
-        <h1>音乐花园</h1>
-        <button id="start-btn">启动摄像头</button>
+        <div class="start-stage">
+            <div class="start-vinyl" aria-hidden="true">
+                <span class="vinyl-label"></span>
+            </div>
+            <section class="start-panel">
+                <h1>音乐花园</h1>
+                <img class="start-wave" src="../assets/start-wave.png" alt="">
+                <button id="start-btn" type="button">启动摄像头</button>
+            </section>
+        </div>
     </div>
 
     <!-- ===== 灰色舞台边距：四周灰色遮罩条，中央露出近黑面板（纯装饰，不拦截点击） ===== -->

@@ -495,25 +495,142 @@ body.community-mode #timbre-dock { display: none; }
 }
 .timbre-tip.error { border-color: var(--accent); color: var(--ink); }
 
-/* ---------- 启动屏（灰底，进入后切入黑舞台） ---------- */
+/* ---------- 启动屏：灰底 + 黑色唱片面板 ---------- */
 #start-screen {
     position: fixed; inset: 0; z-index: 50;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 24px; background: var(--stage-bg);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; overflow-y: auto;
+    background: var(--stage-bg);
     transition: opacity var(--dur-mid) var(--ease);
 }
+.start-stage {
+    position: relative;
+    margin: auto;
+    width: min(1080px, 74vw);
+    zoom: 0.5;
+}
+.start-panel {
+    position: relative;
+    z-index: 2;
+    aspect-ratio: 1.88 / 1;
+    display: flex; flex-direction: column; align-items: center;
+    padding: clamp(42px, 8.2%, 88px) 32px clamp(28px, 5%, 48px);
+    background: linear-gradient(180deg, #14151a 0%, #0e0f13 100%);
+    box-shadow: 0 26px 60px rgba(0, 0, 0, 0.28);
+}
+.start-vinyl {
+    position: relative; z-index: 1;
+    width: 68%; aspect-ratio: 1;
+    margin: 0 auto -34%;
+    border-radius: 50%;
+    pointer-events: none;
+    background:
+        conic-gradient(from 215deg,
+            rgba(255, 255, 255, 0.16) 0deg,
+            transparent 58deg,
+            transparent 190deg,
+            rgba(255, 255, 255, 0.09) 245deg,
+            transparent 315deg),
+        repeating-radial-gradient(circle at 50% 50%,
+            #050506 0, #050506 2px,
+            #17181c 3px, #17181c 4px,
+            #08090b 5px, #08090b 7px),
+        radial-gradient(circle at 36% 28%, rgba(255, 255, 255, 0.20), transparent 30%),
+        #07080a;
+    box-shadow:
+        0 18px 42px rgba(0, 0, 0, 0.42),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    animation: vinyl-entry 1.25s var(--ease) both;
+}
+.vinyl-label {
+    position: absolute; left: 50%; top: 50%;
+    width: 22%; aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background:
+        radial-gradient(circle at 38% 30%, rgba(255, 255, 255, 0.48), transparent 32%),
+        repeating-radial-gradient(circle at 50% 50%,
+            rgba(255, 255, 255, 0.055) 0,
+            rgba(255, 255, 255, 0.055) 1px,
+            transparent 1px,
+            transparent 4px),
+        radial-gradient(circle at 50% 50%, #91e1ff 0%, var(--accent) 58%, #39aee8 100%);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+        0 0 22px rgba(var(--accent-rgb), 0.22);
+}
+.vinyl-label::after {
+    content: "";
+    position: absolute; left: 50%; top: 50%;
+    width: 12%; aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #07080a;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
 #start-screen h1 {
+    margin: 0;
     font-family: var(--font-serif); font-weight: var(--fw-light);
-    font-size: 44px; letter-spacing: 0.08em; color: #111;
+    font-size: clamp(40px, 4vw, 58px);
+    letter-spacing: 0.08em; color: var(--ink);
+}
+.start-wave {
+    display: block;
+    width: min(72%, 760px);
+    height: auto;
+    margin: clamp(22px, 4%, 40px) 0 clamp(26px, 4.6%, 46px);
+    pointer-events: none;
+    user-select: none;
+    animation: garden-fade-up 0.8s 0.25s var(--ease) both;
 }
 #start-screen p { font-size: 14px; line-height: 1.9; text-align: center; color: rgba(0, 0, 0, 0.6); }
 #start-btn {
-    padding: 14px 48px; font-size: 14px; letter-spacing: 0.16em;
-    border: var(--line) solid #111; border-radius: var(--radius);
-    background: #111; color: #fff;
+    padding: 14px 52px; font-size: 14px; letter-spacing: 0.16em;
+    border: var(--line) solid rgba(255, 255, 255, 0.52); border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.045); color: #fff;
     transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 #start-btn:hover { background: var(--accent); border-color: var(--accent); }
+
+@keyframes vinyl-entry {
+    0% {
+        opacity: 0;
+        transform: translateY(-48px) scale(0.985);
+    }
+    18% { opacity: 1; }
+    52% {
+        transform: translateY(7px) scale(1);
+    }
+    70% {
+        transform: translateY(-15px);
+    }
+    84% {
+        transform: translateY(4px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@media (max-width: 720px) {
+    .start-stage {
+        width: min(92vw, 520px);
+        zoom: 1;
+    }
+    .start-panel {
+        aspect-ratio: auto;
+        min-height: 430px;
+        padding-top: 24%;
+    }
+    .start-vinyl { width: 72%; margin-bottom: -36%; }
+    .start-wave { width: 88%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .start-vinyl,
+    .start-wave { animation: none; }
+}
 
 /* ---------- 主题色切换（导航栏目最左侧，圆点显示当前色） ---------- */
 #theme-switch-wrap { position: relative; display: flex; align-items: center; align-self: center; }
