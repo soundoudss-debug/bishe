@@ -103,6 +103,8 @@ function normalizeWork(raw) {
         if (!isFinite(start) || !isFinite(end) || end < start) continue;
         cleanNotes.push({
             note: n.note,
+            // 可选录制八度：只接受 0/1；旧作品缺省为 0。
+            octave: Number(n.octave) === 1 ? 1 : 0,
             startMs: Math.max(0, Math.round(start)),
             endMs: Math.max(0, Math.round(end))
         });

@@ -16,7 +16,7 @@
     <!-- 启动界面 -->
     <div id="start-screen">
         <h1>手势音乐可视化 Demo</h1>
-        <p>手心正对摄像头：Do-五指 · Re-拇指 · Mi-食指 · Fa-中指 · Sol-无名指 · La-小指 · Si-拇指+食指<br>
+        <p>手心正对摄像头：1-五指 · 2-拇指 · 3-食指 · 4-中指 · 5-无名指 · 6-小指 · 7-拇指+食指<br>
            每奏一音后先握拳复位，再奏下一音　|　探索 Explore · 学习 Learn · 创作 Create</p>
         <button id="start-btn">启动摄像头</button>
     </div>
@@ -72,7 +72,10 @@
         <div id="stage-rule" aria-hidden="true"></div>
 
         <!-- 音符大字（探索模式，沿用当前音符视觉） -->
-        <div id="note-display">Do</div>
+        <div id="note-display"></div>
+
+        <!-- 全局音高状态 -->
+        <div id="pitch-state"><b>默认音</b><span>空格键切换音高</span></div>
 
         <!-- 无效手势提示 -->
         <div id="gesture-warning">未识别到有效手势</div>

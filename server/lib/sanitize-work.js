@@ -32,6 +32,8 @@ function sanitizeWork(raw) {
         if (!isFinite(start) || !isFinite(end) || end < start) continue;
         notes.push({
             note: n.note,
+            // 可选录制八度：仅允许 0/1，缺省或非法值按 0，避免被当成未知字段丢弃。
+            octave: Number(n.octave) === 1 ? 1 : 0,
             startMs: Math.max(0, Math.round(start)),
             endMs: Math.max(0, Math.round(end))
         });

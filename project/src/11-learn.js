@@ -47,7 +47,8 @@ async function playDemo() {
     for (let i = 0; i < SEQUENCE.length; i++) {
         cardEls[i].classList.add('current');
         pulse = 1; pulseNote = SEQUENCE[i];
-        synth.triggerAttackRelease(NOTE_STYLES[SEQUENCE[i]].pitch, '4n');
+        // 学习模块固定原八度，不受全局空格音高影响。
+        synth.triggerAttackRelease(NOTE_STYLES[SEQUENCE[i]].pitch, '4n', undefined, { octave: 0 });
         await wait(430);
         cardEls[i].classList.remove('current');
         if (learnState !== 'demo') return;  // 被模式切换打断
@@ -69,7 +70,7 @@ function learnOnGesture(g) {
     const card = cardEls[lStep];
 
     if (g === expected) {
-        synth.triggerAttackRelease(NOTE_STYLES[g].pitch, '4n');
+        synth.triggerAttackRelease(NOTE_STYLES[g].pitch, '4n', undefined, { octave: 0 });
         pulse = 1; pulseNote = g;
         card.classList.remove('current', 'error');
         card.classList.add('done');

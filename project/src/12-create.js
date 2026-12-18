@@ -23,8 +23,8 @@ let recSegStart = 0;        // 本次连续录制段起点
 let recTick = null;
 
 // ---------- 新事件录制 ----------
-let capNotes = [];          // 本次录制的音符：{ note, startMs, endMs }
-let capOpen = null;         // 当前正在响的音符：{ note, startMs }
+let capNotes = [];          // 本次录制的音符：{ note, octave, startMs, endMs }
+let capOpen = null;         // 当前正在响的音符：{ note, octave, startMs }
 let rereadTargetId = null;  // 重录目标作品 ID（null 表示新建）
 
 // ---------- 精确回放 ----------
@@ -52,18 +52,27 @@ function recNow() {
 }
 
 // ========== 新事件录制：起音 / 释音 ==========
-function capAttack(note) {
+function capAttack(note, octave) {
     if (recState !== 'recording') return;
     // 若上一个音符未闭合，先在当前点闭合，避免数据缺口
     if (capOpen) capRelease();
-    capOpen = { note: note, startMs: recNow() };
+    capOpen = {
+        note: note,
+        octave: normalizeOctave(octave),
+        startMs: recNow()
+    };
 }
 
 function capRelease() {
     if (recState !== 'recording' || !capOpen) return;
     const endMs = recNow();
     if (endMs > capOpen.startMs) {
-        capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: endMs });
+        capNotes.push({
+            note: capOpen.note,
+            octave: normalizeOctave(capOpen.octave),
+            startMs: capOpen.startMs,
+            endMs: endMs
+        });
     }
     capOpen = null;
 }
@@ -79,7 +88,13 @@ function startRecording() {
     recTimeEl.textContent = '00:00.0';
 
     // 录制开始瞬间若音符正在响，补记一个从 0 开始的音符
-    if (activeNote) capOpen = { note: activeNote, startMs: 0 };
+    if (activeNote) {
+        capOpen = {
+            note: activeNote,
+            octave: window.PitchState ? PitchState.octave : 0,
+            startMs: 0
+        };
+    }
 
     recState = 'recording';
     recTick = setInterval(() => { recTimeEl.textContent = fmtTime(recNow()); }, 100);
@@ -92,7 +107,14 @@ function togglePause() {
         // 暂停点闭合当前音符，恢复后作为新音符重新开始
         if (capOpen) {
             const endMs = recNow();
-            if (endMs > capOpen.startMs) capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: endMs });
+            if (endMs > capOpen.startMs) {
+                capNotes.push({
+                    note: capOpen.note,
+                    octave: normalizeOctave(capOpen.octave),
+                    startMs: capOpen.startMs,
+                    endMs: endMs
+                });
+            }
             capOpen = null;
         }
         recBaseMs += performance.now() - recSegStart;
@@ -114,7 +136,14 @@ function stopRecording() {
 
     // 闭合未结束的音符
     if (capOpen) {
-        if (recBaseMs > capOpen.startMs) capNotes.push({ note: capOpen.note, startMs: capOpen.startMs, endMs: recBaseMs });
+        if (recBaseMs > capOpen.startMs) {
+            capNotes.push({
+                note: capOpen.note,
+                octave: normalizeOctave(capOpen.octave),
+                startMs: capOpen.startMs,
+                endMs: recBaseMs
+            });
+        }
         capOpen = null;
     }
 
@@ -174,8 +203,9 @@ function playWork(work) {
     // 展开为带绝对音频时间的 attack/release 事件
     const events = [];
     work.notes.forEach(n => {
-        events.push({ when: startCtx + n.startMs / 1000, type: 'attack', note: n.note });
-        events.push({ when: startCtx + n.endMs / 1000, type: 'release', note: n.note });
+        const octave = normalizeOctave(n.octave);
+        events.push({ when: startCtx + n.startMs / 1000, type: 'attack', note: n.note, octave });
+        events.push({ when: startCtx + n.endMs / 1000, type: 'release', note: n.note, octave });
     });
     events.sort((a, b) => a.when - b.when);
 
@@ -194,13 +224,15 @@ function playWork(work) {
         const horizon = now + scheduleAhead;
         while (sndIdx < events.length && events[sndIdx].when <= horizon) {
             const ev = events[sndIdx++];
-            if (ev.type === 'attack') synth.triggerAttack(NOTE_STYLES[ev.note].pitch, ev.when);
-            else synth.triggerRelease(ev.when);
+            if (ev.type === 'attack') {
+                // 回放音高完全来自录制事件，显式传入 octave，不读当前空格状态。
+                synth.triggerAttack(NOTE_STYLES[ev.note].pitch, ev.when, { octave: ev.octave });
+            } else synth.triggerRelease(ev.when);
         }
         // 画面：到点才切换，与声音的实际发声时刻对齐
         while (visIdx < events.length && events[visIdx].when <= now) {
             const ev = events[visIdx++];
-            setVisualNote(ev.type === 'attack' ? ev.note : null);
+            setVisualNote(ev.type === 'attack' ? ev.note : null, ev.octave);
         }
         const elapsed = Math.max(0, (now - startCtx) * 1000);
         recTimeEl.textContent = fmtTime(Math.min(elapsed, work.durationMs));
@@ -250,6 +282,7 @@ function trimSilence(work) {
     const lastEnd = Math.max(...work.notes.map(n => n.endMs));
     const notes = work.notes.map(n => ({
         note: n.note,
+        octave: normalizeOctave(n.octave),
         startMs: n.startMs - first,
         endMs: n.endMs - first
     }));
@@ -382,7 +415,8 @@ function updateRecUI() {
 }
 
 // 录制时间轴订阅手势事件（仅在录制中写入）
-AppBus.on('gesture:note', ({ value: note }) => capAttack(note));
+AppBus.on('gesture:note', ({ value: note }) =>
+    capAttack(note, window.PitchState ? PitchState.octave : 0));
 AppBus.on('gesture:release', () => capRelease());
 
 recBtn.addEventListener('click', startRecording);

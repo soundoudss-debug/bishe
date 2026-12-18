@@ -27,3 +27,33 @@ document.addEventListener('keyup', (e) => {
         timestamp: performance.now()
     });
 });
+
+// 空格键：默认音 / 高音（+1 八度）。只改全局数值，不碰预设。
+function isEditableTarget(target) {
+    if (!target) return false;
+    if (target.isContentEditable) return true;
+    return !!(target.closest && target.closest('input, textarea, select, [contenteditable]'));
+}
+
+function isSpaceEvent(e) {
+    return e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar';
+}
+
+window.addEventListener('keydown', (e) => {
+    if (!isSpaceEvent(e) || isEditableTarget(e.target)) return;
+
+    // 非输入场景统一拦截：避免页面滚动，也避免焦点在按钮上时空格触发点击。
+    e.preventDefault();
+
+    // 回放中不改变回放内容；学习模块保持原逻辑；长按不重复切换。
+    const playing = typeof playState !== 'undefined' && playState === 'playing';
+    const inLearn = typeof mode !== 'undefined' && mode === 'learn';
+    if (e.repeat || playing || inLearn || !window.PitchState) return;
+
+    PitchState.toggle();
+}, true);
+
+window.addEventListener('keyup', (e) => {
+    if (!isSpaceEvent(e) || isEditableTarget(e.target)) return;
+    e.preventDefault();
+}, true);

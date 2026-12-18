@@ -441,9 +441,15 @@ function toSec(time) {
     return (time === undefined || time === null) ? Tone.now() : Number(time);
 }
 
-// 按当前预设的八度偏移平移音符名（贝斯低八度）。
-function shiftNoteName(note) {
-    const shift = currentPreset ? currentPreset.octaveShift : 0;
+// 按“预设自带八度 + 本次触发八度”平移音符名。
+// overrideOctave 用于回放事件/学习模块显式指定；现场演奏缺省读全局空格状态。
+// 只在起音瞬间计算，不修改预设，也不影响正在响的音。
+function shiftNoteName(note, overrideOctave) {
+    const presetShift = currentPreset ? Number(currentPreset.octaveShift) || 0 : 0;
+    const performanceOctave = Number.isInteger(overrideOctave)
+        ? overrideOctave
+        : (window.PitchState ? PitchState.octave : 0);
+    const shift = presetShift + performanceOctave;
     if (!shift) return note;
     return Tone.Frequency(note).transpose(12 * shift).toNote();
 }
@@ -562,8 +568,8 @@ function fadeOutVoiceGain(time) {
 // 统一发声包装：对外接口与 Tone 乐器一致，08/11/12 调用方式不变。
 function makeVoice() {
     return {
-        triggerAttack(note, time) {
-            const n = shiftNoteName(note);
+        triggerAttack(note, time, options = {}) {
+            const n = shiftNoteName(note, options.octave);
             // 每次起音都恢复共享 voiceGain：pluck 握拳淡出会把它降到 0，
             // 若不恢复，切到 wave/mono 等引擎或下一个音会整体无声。
             openVoiceGain(time);
@@ -576,8 +582,8 @@ function makeVoice() {
                 audioChain.engine.triggerRelease(time);
             }
         },
-        triggerAttackRelease(note, duration, time) {
-            const n = shiftNoteName(note);
+        triggerAttackRelease(note, duration, time, options = {}) {
+            const n = shiftNoteName(note, options.octave);
             // 同样先恢复可能被上一次 pluck 淡出到 0 的共享增益。
             openVoiceGain(time);
             if (audioChain.engineName === 'pluck') {
