@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title 手势音乐社区服务
+title 音乐花园本地服务
 cd /d "%~dp0server"
 
 where node >nul 2>nul
@@ -21,9 +21,11 @@ if not exist node_modules (
 )
 
 echo.
-echo 正在启动社区服务，3 秒后自动打开浏览器...
+echo 正在启动音乐花园本地服务...
+echo 启动后请访问：http://127.0.0.1:3000/project/index.html
 echo 本窗口会显示运行日志；关闭本窗口或按 Ctrl+C 即停止服务。
 echo.
+
 start "" cmd /c "timeout /t 3 /nobreak >nul & start http://127.0.0.1:3000/project/index.html"
 node index.js
 
