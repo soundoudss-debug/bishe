@@ -322,7 +322,9 @@
             sustain: p.env.sustain, release: p.env.release
         };
         let eng;
-        if (p.engine === 'mono') {
+        if (p.engine === 'wave') {
+            eng = window.WaveSynth.create(p);
+        } else if (p.engine === 'mono') {
             eng = new Tone.MonoSynth({
                 oscillator: { type: 'fat' + p.osc.wave, count: p.osc.layers, spread: p.osc.spread },
                 envelope: adsr,
@@ -402,7 +404,9 @@
             attack: p.env.attack, decay: p.env.decay,
             sustain: p.env.sustain, release: p.env.release
         };
-        if (p.engine === 'mono') {
+        if (p.engine === 'wave') {
+            eng.set(p);
+        } else if (p.engine === 'mono') {
             eng.set({
                 oscillator: { type: 'fat' + p.osc.wave, count: p.osc.layers, spread: p.osc.spread },
                 envelope: adsr,
@@ -430,7 +434,12 @@
         }
         eng.volume.value = p.volume;
 
-        preview.filter.set({ type: p.filt.type, frequency: p.filt.cutoff, Q: p.filt.q });
+        if (p.engine === 'wave') {
+            // wave 自带滤波，外部共用滤波打开，避免双重滤波
+            preview.filter.set({ type: 'lowpass', frequency: 18000, Q: 0.7 });
+        } else {
+            preview.filter.set({ type: p.filt.type, frequency: p.filt.cutoff, Q: p.filt.q });
+        }
         preview.delay.set({ delayTime: p.fx.delayTime, feedback: p.fx.delayFeedback });
         preview.delaySend.gain.value = p.fx.delayWet;
         preview.chorus.set({ frequency: p.fx.chorusFreq, depth: p.fx.chorusDepth });
@@ -443,14 +452,19 @@
 
     // 规格化发一个音；拨弦无可靠 release，用 voiceGain 淡出停音。
     function previewTrigger(p, noteKey, when) {
-        const pitch = NOTE_STYLES[noteKey].pitch;
+        let pitch = NOTE_STYLES[noteKey].pitch;
+        // 与主链 shiftNoteName 一致：贝斯等预设的整体八度偏移也要在试听生效
+        if (p.octaveShift) {
+            pitch = Tone.Frequency(pitch).transpose(12 * p.octaveShift).toNote();
+        }
+        // 每次试听先恢复共享增益，避免上一个 pluck 淡出到 0 后后续音色无声。
+        const vg = preview.voiceGain.gain;
+        vg.cancelScheduledValues(when);
+        vg.setValueAtTime(1, when);
         if (p.engine === 'pluck') {
-            const g = preview.voiceGain.gain;
-            g.cancelScheduledValues(when);
-            g.setValueAtTime(1, when);
             preview.engine.triggerAttack(pitch, when);
-            g.setValueAtTime(1, when + PREVIEW_DUR);
-            g.linearRampToValueAtTime(0, when + PREVIEW_DUR + PREVIEW_FADE);
+            vg.setValueAtTime(1, when + PREVIEW_DUR);
+            vg.linearRampToValueAtTime(0, when + PREVIEW_DUR + PREVIEW_FADE);
         } else {
             preview.engine.triggerAttackRelease(pitch, PREVIEW_DUR, when);
         }

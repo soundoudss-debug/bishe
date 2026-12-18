@@ -50,10 +50,14 @@ function onResults(results) {
     else if (isThumbIndex(landmarks)) raw = 'si';
     else raw = classifyFingerCombo(landmarks);
 
-    // 握拳复位门控：未复位（armed=false）时，只拦截"新出现的"音符；
-    // 与当前稳定音相同（持续按住同一音）则放行，避免把保持的长音误判成无效
-    if (raw !== 'none' && raw !== 'fist' && !armed && raw !== stableGesture) {
-        raw = 'none';
+    // 握拳复位门控：已发音且未握拳复位（armed=false）时，除握拳外，保持期间的
+    // 手指抖动、临界非法组合或误判成的其他音，一律维持当前稳定音——不切换、
+    // 也不转成 none 去累计 invalid 停音（旧逻辑会在约 5 帧后把 Mi 长音切断）。
+    // 真正停音只走握拳(fist)或手离开画面；想换下一个音仍须先握拳复位。
+    if (!armed && raw !== 'fist' &&
+        stableGesture !== 'none' && stableGesture !== 'fist' &&
+        raw !== stableGesture) {
+        raw = stableGesture;
     }
 
     // 音符/拳头确认需连续 confirmFrames 帧；无效（none）需连续 invalidFrames 帧，期间保持上一个音

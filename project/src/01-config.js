@@ -25,6 +25,11 @@ const CONFIG = {
         thumbOutWristRatio: 1.1,   // 拇指外展：拇指尖到腕需 > 拇指根×此值；调大 Re/Si 更严格
         thumbOutPalmRatio: 0.55,   // 拇指离掌宽比例：调大要求拇指离手掌更远
         thumbSeparateRatio: 0.6,   // 拇指与食指分离（倍掌宽）：调大更能区分握拳，调小握拳更易误判成 Re
+        // Si（食指+拇指）专用拇指分离迟滞：进入 Si 要更外展，已判成 Si 后允许略收回，
+        // 两阈值之间保持上一状态，避免 Mi 保持时拇指在临界区抖动被来回判成 Si/none。
+        // 仅用于 Si，不影响 Do/Re 与握拳阈值。
+        siThumbSepOn: 0.66,        // 进入 Si 的拇指-食指分离门槛（倍掌宽）：调大 Mi 越不易误判 Si
+        siThumbSepOff: 0.52,       // 维持 Si 的分离门槛（低于 On 形成迟滞带）：调小 Si 越不易跳回 Mi
         // 食指独立阈值（Mi 单食指、Si 中的食指）+ 迟滞双门槛：On=收起→伸出，Off=伸出→收回，两值之间不翻转
         index: {
             wristOn: 1.02,         // 进入伸出的距离比门槛：调小更容易判伸出

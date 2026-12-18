@@ -999,3 +999,43 @@
 - 24 `node --check` 通过；main.css 括号 258/258 平衡；控制台无 warn/error。
 - 内置浏览器：两个音色的试听按钮均通过 MutationObserver 捕获到 `sounding` 类的添加与移除，证明 Tone 启动、preset 懒加载、发声调度整条成功路径执行；不同音色切换正常。
 - 改 `project/src/24-community.js`、`project/styles/main.css`；本文件 DEVLOG.md。未改任何后端与音频/手势/视觉核心逻辑；未提交 Git。
+
+# Serum-lite 简化波表合成器 · 第一步：合成结构 + v3 数据 + 预设 + 校验
+
+> 只做引擎/数据/校验/试听接线，高级面板 UI（6 滑块新映射、分块折叠、波形窗）留第二步。旧 synth/mono/fm/pluck 四引擎全部保留，旧作品与旧预设听感不变；未提交 Git。
+
+## 113. v3 格式与迁移
+
+- `PRESET_FORMAT_VERSION=3`；`engine` 枚举新增 `wave`（`sampler` 仍拒绝）。新增 `filt.amt`（滤波包络深度，-4~4 八度）与 `wave` 块：`oscA/oscB`（table/morph/layers/spread/width/level/oct）、`sub`（on/shape/oct/level）、`lfo`（rate/depth/target=off/cutoff/pitch/volume/morph）。
+- v1/v2 导入与旧作品回放经 `sanitizePreset` 自动补全为 v3：旧字段原样保留，`wave` 用默认值填充；默认三角波仍是最终回退。内置预设变为经典 7 + 现代波表 8（和弦拨/超锯主音/亚低贝斯/拨弦合成/暖铺底/电钢波表/复古方波/空灵铃），id 唯一。
+
+## 114. 波表引擎（新增 25-wavetable.js）
+
+- 代码生成 5 张谐波波表（sine/triangle/saw/square/pulse），三组波表对 soft/classic/digital；每个振荡器用相邻两帧等功率交叉淡化，`morph` 是连续增益，可被 LFO 以音频速率调制（WaveShaper 曲线 + 恒定位置源 + LFO 深度增益），拖动/调制不重建 PeriodicWave。
+- 双振各最多 5 层（按 1/√层数归一）、散开失谐与立体声宽度；低音层；音量包络与滤波包络（指数渐变）；单 LFO 可路由到截止/音高/音量/变形；输出仍经主链 Limiter(-1dB)。节点在选预设时建好复用，音符只调度，不随弹奏新建。
+- 19 与 24 试听链均增加 `wave` 分支；wave 自带滤波，外部共用滤波打开到 18kHz 避免双重滤波；社区试听补做 `octaveShift` 八度偏移。
+
+## 115. 服务端镜像校验与验证
+
+- `server/lib/limits.js`、`server/lib/sanitize-preset.js` 同步 v3：枚举、范围、`wave`/`amt` 清洗，输出版本 3；否则社区分享的 v3 音色会被剥字段。
+- 已自动验证：5 个改动 JS `node --check` 通过；服务端 v3 越界/非法枚举收敛、v2 与 v1 迁移补 `wave`；前端桩环境加载得 15 个内置（8 个 wave）、id 唯一、旧 fm 迁移保留 harmonicity、非法 sub/lfo 收敛。
+- 待人工听感验证：刷新后在音色下拉选 8 个新预设，用试听/弹奏确认发声、切换无爆音、社区音色广场 wave 预设试听正常。第二步前旧面板滑块对 wave 暂不显示（按引擎过滤），属预期。
+
+## 116. 实测问题修复、预设精简与 wave 面板补齐
+
+- 修 wave 引擎初始化抛错：节点类型判断不再用 `ctx.AudioNode`（AudioContext 实例无此属性，跨 realm 时 `instanceof window.AudioNode` 也为 false），改为鸭子类型 + `node.context === rawContext` 判断，并递归解包 Tone 节点的 `.input`。
+- 修“弹过拨弦后所有音色失声”：pluck 握拳/短音会把共享 `voiceGain` 线性降到 0 且不恢复；`makeVoice` 与社区试听 `previewTrigger` 在每次起音开头统一取消旧调度并把增益重置为 1，pluck 自身淡出保留。
+- 修 wave 音量包络音头偏弱：起音峰值原被设成 sustain，改为先到 1 再指数衰减到 sustain。
+- 预设精简：移除与旧拨弦/电钢重复的“拨弦合成、电钢波表”和偏复古芯片感的“超锯主音、复古方波”，wave 内置保留 4 个差异化预设：和弦拨、亚低贝斯、暖铺底、空灵铃（全仓无被删 id 引用）。
+- 面板 `21-timbre-panel.js` 适配 wave：通用滤波/包络/效果/全局行对 wave 开放；新增 A/B 振荡器、低音层、LFO（调制分组）与滤波深度控件；简易“厚度”映射到 A 振层数/散开/宽度；数字枚举（低音开关）回写转 Number，避免字符串 `"0"` 被当成开启。
+- `index.html` 增加内联音符 favicon，消除浏览器默认 `/favicon.ico` 的 404。
+- 4 个前端脚本 `node --check` 通过。发声与长时间弹奏需在真实手势/点击恢复 AudioContext 后人工确认；若仍有 404，以 F12 Network 中红色请求的完整 URL 为准再定位。未提交 Git。
+
+## 117. Mi 误判 Si / Mi 长音中断修复，wave 面板分组收尾
+
+- 手势规则以当前实现为准：Mi=单食指，Si=食指+拇指（不采用早期文档里的递增组合方案）；Do/Re 判定未改动。
+- `01-config.js` 新增 Si 专用拇指-食指分离迟滞 `siThumbSepOn=0.66` / `siThumbSepOff=0.52`（倍掌宽），与 Re/握拳共用的 `thumbSeparateRatio` 解耦。
+- `06-gesture.js`：`isThumbIndex` 改为进入严格、保持略放宽的拇指迟滞（`siThumbHeld`，握拳时随 `resetFingerHeld` 清零）；`classifyFingerCombo` 对单食指 `1000` 直接归 Mi——能走到组合分类说明 Si 严格外展未成立，拇指处于收拢或临界中间区不再因 `isThumbFolded` 抖动返回 `none`。
+- `09-gesture-state.js`：修复 Mi 长音被切断的状态机根因。已发音且未握拳复位（`armed=false`）期间，除握拳外的手指抖动、临界非法组合或被门控的其他音，统一维持当前稳定音，不再转成 `none` 累计 `invalidFrames` 后发 `gesture:release`；停音仍只走握拳、手离开宽限或看门狗，换音仍须先握拳。
+- `21-timbre-panel.js`：高级分组顺序调整为 振荡器/滤波/包络/调制(LFO)/效果/全局（“声音”组显示名改为“振荡器”）；`refreshVisibility` 末尾按可见行隐藏空折叠（含“更多”子折叠），旧引擎不再出现空的 LFO/滤波包络分组。wave 的 A/B 振、低音、LFO、滤波深度与简易 6 滑块映射均已接通。
+- 未做方案中标记为“可选”的实时波形小窗（需引擎额外暴露波表数据），如需要再单独加。`node --check` 通过；手势阈值与长音保持需摄像头真人复测。未提交 Git。

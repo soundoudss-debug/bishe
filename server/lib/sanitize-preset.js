@@ -45,11 +45,47 @@ function migrateV1(raw) {
     return base;
 }
 
+function sanitizeWtOsc(o, d) {
+    o = o || {};
+    const L = LIMITS.wtOsc;
+    return {
+        table: clampEnum(o.table, ENUMS.wtTables, d.table),
+        morph: clampNum(o.morph, L.morph[0], L.morph[1], d.morph),
+        layers: clampInt(o.layers, L.layers[0], L.layers[1], d.layers),
+        spread: clampNum(o.spread, L.spread[0], L.spread[1], d.spread),
+        width: clampNum(o.width, L.width[0], L.width[1], d.width),
+        level: clampNum(o.level, L.level[0], L.level[1], d.level),
+        oct: clampInt(o.oct, L.oct[0], L.oct[1], d.oct)
+    };
+}
+
+function sanitizeWave(w, d) {
+    w = w || {};
+    const sub = w.sub || {};
+    const lfo = w.lfo || {};
+    return {
+        oscA: sanitizeWtOsc(w.oscA, d.oscA),
+        oscB: sanitizeWtOsc(w.oscB, d.oscB),
+        sub: {
+            on: (sub.on === 1 || sub.on === true) ? 1 : 0,
+            shape: clampEnum(sub.shape, ENUMS.wtSubShapes, d.sub.shape),
+            oct: clampInt(sub.oct, LIMITS.wtSub.oct[0], LIMITS.wtSub.oct[1], d.sub.oct),
+            level: clampNum(sub.level, LIMITS.wtSub.level[0], LIMITS.wtSub.level[1], d.sub.level)
+        },
+        lfo: {
+            rate: clampNum(lfo.rate, LIMITS.wtLfo.rate[0], LIMITS.wtLfo.rate[1], d.lfo.rate),
+            depth: clampNum(lfo.depth, LIMITS.wtLfo.depth[0], LIMITS.wtLfo.depth[1], d.lfo.depth),
+            target: clampEnum(lfo.target, ENUMS.lfoTargets, d.lfo.target)
+        }
+    };
+}
+
 function sanitizePreset(raw) {
     if (!raw || typeof raw !== 'object') {
         throw new Error('不是有效的音色预设对象');
     }
-    const src = (raw.presetFormatVersion === 2) ? raw : migrateV1(raw);
+    const ver = Number(raw.presetFormatVersion);
+    const src = (ver === 2 || ver === 3) ? raw : migrateV1(raw);
 
     const engine = clampEnum(src.engine, ENUMS.engines, 'synth');
     if (engine === 'sampler') {
@@ -64,7 +100,7 @@ function sanitizePreset(raw) {
     const fx = src.fx || {};
 
     return {
-        presetFormatVersion: 2,
+        presetFormatVersion: 3,
         engine,
         id: (typeof src.id === 'string' && src.id) ? src.id : genPresetId(),
         name: (typeof src.name === 'string' && src.name)
@@ -90,6 +126,7 @@ function sanitizePreset(raw) {
             type: clampEnum(fi.type, ENUMS.filters, d.filt.type),
             cutoff: clampNum(fi.cutoff, L.filt.cutoff[0], L.filt.cutoff[1], d.filt.cutoff),
             q: clampNum(fi.q, L.filt.q[0], L.filt.q[1], d.filt.q),
+            amt: clampNum(fi.amt, L.filt.amt[0], L.filt.amt[1], d.filt.amt),
             fAttack: clampNum(fi.fAttack, L.filt.fAttack[0], L.filt.fAttack[1], d.filt.fAttack),
             fDecay: clampNum(fi.fDecay, L.filt.fDecay[0], L.filt.fDecay[1], d.filt.fDecay),
             fSustain: clampNum(fi.fSustain, L.filt.fSustain[0], L.filt.fSustain[1], d.filt.fSustain),
@@ -109,6 +146,7 @@ function sanitizePreset(raw) {
             reverbSize: clampNum(fx.reverbSize, L.fx.reverbSize[0], L.fx.reverbSize[1], d.fx.reverbSize),
             reverbWet: clampNum(fx.reverbWet, L.fx.reverbWet[0], L.fx.reverbWet[1], d.fx.reverbWet)
         },
+        wave: sanitizeWave(src.wave, d.wave),
         volume: clampNum(src.volume, L.volume[0], L.volume[1], d.volume),
         octaveShift: clampInt(src.octaveShift, L.octaveShift[0], L.octaveShift[1], d.octaveShift)
     };

@@ -25,6 +25,11 @@ function setPath(obj, path, val) {
 // 下拉选项的中文显示
 const WAVE_LABELS = { sine: '正弦 · 纯净', triangle: '三角 · 柔和', sawtooth: '锯齿 · 明亮', square: '方波 · 复古' };
 const FILTER_LABELS = { lowpass: '低通 · 留住低沉', highpass: '高通 · 留住尖锐', bandpass: '带通 · 只留中段' };
+// wave 波表引擎专用选项
+const WT_TABLE_LABELS = { soft: '柔亮', classic: '经典', digital: '数字' };
+const WT_SUB_LABELS = { sine: '正弦', triangle: '三角', square: '方波' };
+const WT_ON_LABELS = { 0: '关', 1: '开' };
+const LFO_TARGET_LABELS = { off: '关闭', cutoff: '截止', pitch: '音高', volume: '音量', morph: '变形' };
 
 // 数值格式化
 const FMT = {
@@ -38,7 +43,7 @@ const FMT = {
 };
 
 // ---------- 高级参数定义（33 个，engines 决定在哪些引擎显示） ----------
-const ALL = ['synth', 'mono', 'fm', 'pluck'];
+const ALL = ['synth', 'mono', 'fm', 'pluck', 'wave'];
 const ADV_DEFS = [
     // 声音
     { path: 'osc.wave', label: '波形', hint: '声音的底子形状', group: '声音', type: 'enum', options: WAVE_LABELS, engines: ['synth', 'mono'] },
@@ -50,22 +55,45 @@ const ADV_DEFS = [
     { path: 'osc.dampening', label: '阻尼', hint: '余音衰减快慢', group: '声音', min: 500, max: 8000, step: 50, fmt: FMT.hz, engines: ['pluck'] },
     { path: 'osc.resonance', label: '共鸣', hint: '箱体共鸣多少', group: '声音', min: 0.1, max: 0.99, step: 0.01, fmt: FMT.n2, engines: ['pluck'] },
 
+    // wave 波表引擎：振荡器 A
+    { path: 'wave.oscA.table', label: 'A波表', hint: 'A 振选波表组', group: '声音', type: 'enum', options: WT_TABLE_LABELS, engines: ['wave'] },
+    { path: 'wave.oscA.morph', label: 'A变形', hint: 'A 振两帧间渐变', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscA.layers', label: 'A层数', hint: 'A 振叠加层数', group: '声音', min: 1, max: 5, step: 1, fmt: FMT.int, engines: ['wave'] },
+    { path: 'wave.oscA.spread', label: 'A散开', hint: 'A 振失谐分散', group: '声音', min: 0, max: 60, step: 1, fmt: FMT.cent, engines: ['wave'] },
+    { path: 'wave.oscA.width', label: 'A宽度', hint: 'A 振立体声展开', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscA.level', label: 'A音量', hint: 'A 振音量占比', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscA.oct', label: 'A八度', hint: 'A 振八度偏移', group: '声音', min: -2, max: 1, step: 1, fmt: FMT.int, engines: ['wave'] },
+    // wave 波表引擎：振荡器 B
+    { path: 'wave.oscB.table', label: 'B波表', hint: 'B 振选波表组', group: '声音', type: 'enum', options: WT_TABLE_LABELS, engines: ['wave'] },
+    { path: 'wave.oscB.morph', label: 'B变形', hint: 'B 振两帧间渐变', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscB.layers', label: 'B层数', hint: 'B 振叠加层数', group: '声音', min: 1, max: 5, step: 1, fmt: FMT.int, engines: ['wave'] },
+    { path: 'wave.oscB.spread', label: 'B散开', hint: 'B 振失谐分散', group: '声音', min: 0, max: 60, step: 1, fmt: FMT.cent, engines: ['wave'] },
+    { path: 'wave.oscB.width', label: 'B宽度', hint: 'B 振立体声展开', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscB.level', label: 'B音量', hint: 'B 振音量占比', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.oscB.oct', label: 'B八度', hint: 'B 振八度偏移', group: '声音', min: -2, max: 1, step: 1, fmt: FMT.int, engines: ['wave'] },
+    // wave 波表引擎：低音层
+    { path: 'wave.sub.on', label: '低开关', hint: '启用低音层', group: '声音', type: 'enum', options: WT_ON_LABELS, numeric: true, engines: ['wave'] },
+    { path: 'wave.sub.shape', label: '低波形', hint: '低音层波形', group: '声音', type: 'enum', options: WT_SUB_LABELS, engines: ['wave'] },
+    { path: 'wave.sub.oct', label: '低八度', hint: '低音层八度', group: '声音', min: -2, max: 0, step: 1, fmt: FMT.int, engines: ['wave'] },
+    { path: 'wave.sub.level', label: '低音量', hint: '低音层音量', group: '声音', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+
     // 包络（pluck 整组不显示）
-    { path: 'env.attack', label: '起音', hint: '到最响要多久', group: '包络', min: 0, max: 0.15, step: 0.001, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
-    { path: 'env.decay', label: '衰减', hint: '回落到保持的时间', group: '包络', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
-    { path: 'env.sustain', label: '保持', hint: '按住时的音量', group: '包络', min: 0.1, max: 1, step: 0.01, fmt: FMT.n2, engines: ['synth', 'mono', 'fm'] },
-    { path: 'env.release', label: '释放', hint: '松手后余音长短', group: '包络', min: 0.01, max: 0.5, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm'] },
+    { path: 'env.attack', label: '起音', hint: '到最响要多久', group: '包络', min: 0, max: 0.15, step: 0.001, fmt: FMT.ms, engines: ['synth', 'mono', 'fm', 'wave'] },
+    { path: 'env.decay', label: '衰减', hint: '回落到保持的时间', group: '包络', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm', 'wave'] },
+    { path: 'env.sustain', label: '保持', hint: '按住时的音量', group: '包络', min: 0.1, max: 1, step: 0.01, fmt: FMT.n2, engines: ['synth', 'mono', 'fm', 'wave'] },
+    { path: 'env.release', label: '释放', hint: '松手后余音长短', group: '包络', min: 0.01, max: 0.5, step: 0.01, fmt: FMT.ms, engines: ['synth', 'mono', 'fm', 'wave'] },
 
     // 滤波（扫动为 mono 专属；fDecay/fSustain/fRelease 放进"更多"）
     { path: 'filt.type', label: '滤波', hint: '选择滤波的方式', group: '滤波', type: 'enum', options: FILTER_LABELS, engines: ALL },
     { path: 'filt.cutoff', label: '门槛', hint: '明暗分界的位置', group: '滤波', min: 200, max: 12000, step: 50, fmt: FMT.hz, engines: ALL },
     { path: 'filt.q', label: '共振', hint: '分界附近的强调', group: '滤波', min: 0.1, max: 12, step: 0.1, fmt: FMT.n1, engines: ALL },
-    { path: 'filt.fAttack', label: '扫速', hint: '滤波扫动快慢', group: '滤波', min: 0.001, max: 0.5, step: 0.001, fmt: FMT.ms, engines: ['mono'] },
+    { path: 'filt.fAttack', label: '扫速', hint: '滤波包络起音', group: '滤波', min: 0.001, max: 0.5, step: 0.001, fmt: FMT.ms, engines: ['mono', 'wave'] },
     { path: 'filt.fBase', label: '起点', hint: '扫动起始频率', group: '滤波', min: 80, max: 2000, step: 10, fmt: FMT.hz, engines: ['mono'] },
     { path: 'filt.fOctaves', label: '扫幅', hint: '扫动范围大小', group: '滤波', min: 1, max: 7, step: 0.1, fmt: FMT.n1, engines: ['mono'] },
-    { path: 'filt.fDecay', label: '扫衰', hint: '扫动回落时间', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono'] },
-    { path: 'filt.fSustain', label: '扫保', hint: '扫动保持音量', group: '更多', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['mono'] },
-    { path: 'filt.fRelease', label: '扫释', hint: '扫动释音长短', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono'] },
+    { path: 'filt.amt', label: '滤深', hint: '滤波包络强度', group: '滤波', min: -4, max: 4, step: 0.1, fmt: FMT.n1, engines: ['wave'] },
+    { path: 'filt.fDecay', label: '扫衰', hint: '滤波包络衰减', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono', 'wave'] },
+    { path: 'filt.fSustain', label: '扫保', hint: '滤波包络保持', group: '更多', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['mono', 'wave'] },
+    { path: 'filt.fRelease', label: '扫释', hint: '滤波包络释放', group: '更多', min: 0.01, max: 2, step: 0.01, fmt: FMT.ms, engines: ['mono', 'wave'] },
 
     // 效果（所有引擎通用，并行支路）
     { path: 'fx.delayTime', label: '延时', hint: '回声间隔长短', group: '效果', min: 0.05, max: 0.75, step: 0.01, fmt: FMT.ms, engines: ALL },
@@ -78,6 +106,11 @@ const ADV_DEFS = [
     { path: 'fx.distortionWet', label: '失量', hint: '失真效果占比', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
     { path: 'fx.reverbSize', label: '混响', hint: '空间大小感觉', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
     { path: 'fx.reverbWet', label: '混量', hint: '混响效果占比', group: '效果', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ALL },
+
+    // wave 波表引擎：单个 LFO 调制
+    { path: 'wave.lfo.rate', label: '速率', hint: 'LFO 晃动快慢', group: '调制', min: 0.05, max: 20, step: 0.05, fmt: FMT.n1, engines: ['wave'] },
+    { path: 'wave.lfo.depth', label: '深度', hint: 'LFO 调制幅度', group: '调制', min: 0, max: 1, step: 0.01, fmt: FMT.n2, engines: ['wave'] },
+    { path: 'wave.lfo.target', label: '目标', hint: 'LFO 调制去向', group: '调制', type: 'enum', options: LFO_TARGET_LABELS, engines: ['wave'] },
 
     // 全局
     { path: 'volume', label: '音量', hint: '整体音量大小', group: '全局', min: -40, max: -6, step: 1, fmt: FMT.db, engines: ALL },
@@ -111,15 +144,25 @@ const SIMPLE_DEFS = [
         }
     },
     {
-        id: 'thick', label: '厚度', hint: '声音更厚更饱满', engines: ['mono'],
-        apply(p) {
+        id: 'thick', label: '厚度', hint: '声音更厚更饱满', engines: ['mono', 'wave'],
+        apply(p, eng) {
+            if (eng === 'wave') {
+                // wave：用主振 A 的层数/散开/宽度共同决定厚度
+                setPath(editingPreset, 'wave.oscA.layers', Math.round(linMap(p, 1, 5)));
+                setPath(editingPreset, 'wave.oscA.spread', linMap(p, 0, 60));
+                setPath(editingPreset, 'wave.oscA.width', linMap(p, 0, 1));
+                return;
+            }
             setPath(editingPreset, 'osc.layers', Math.round(linMap(p, 2, 5)));
             setPath(editingPreset, 'osc.spread', linMap(p, 5, 60));
         },
-        read() { return linInv(getPath(editingPreset, 'osc.spread'), 5, 60); }
+        read(eng) {
+            if (eng === 'wave') return linInv(getPath(editingPreset, 'wave.oscA.spread'), 0, 60);
+            return linInv(getPath(editingPreset, 'osc.spread'), 5, 60);
+        }
     },
     {
-        id: 'attack', label: '起音', hint: '声音进来的快慢', engines: ['synth', 'mono', 'fm'],
+        id: 'attack', label: '起音', hint: '声音进来的快慢', engines: ['synth', 'mono', 'fm', 'wave'],
         apply(p) { setPath(editingPreset, 'env.attack', linMap(p, 0, 0.15)); },
         read() { return linInv(getPath(editingPreset, 'env.attack'), 0, 0.15); }
     },
@@ -206,7 +249,9 @@ function bindAdvRow(def, row) {
             sel.appendChild(op);
         });
         sel.addEventListener('change', () => {
-            setPath(editingPreset, def.path, sel.value);
+            // 数字型枚举（如低音开关 0/1）必须转回数字，否则 "0" 为非空字符串会被误判为开
+            const val = def.numeric ? Number(sel.value) : sel.value;
+            setPath(editingPreset, def.path, val);
             applyPreset(editingPreset);
         });
         advControls[def.path] = { enum: sel };
@@ -284,7 +329,9 @@ function buildSimple() {
 // ---------- 高级模式构建（按 声音/包络/滤波/效果/全局 折叠；"更多"为滤波内子折叠） ----------
 function buildAdvanced() {
     advancedBox = h('div', 't-advanced');
-    const groups = ['声音', '包络', '滤波', '效果', '全局'];
+    // 展示顺序：振荡器 → 滤波 → 包络 → LFO 调制 → 效果 → 全局
+    const groups = ['声音', '滤波', '包络', '调制', '效果', '全局'];
+    const groupTitles = { '声音': '振荡器' };
     groups.forEach(g => {
         const body = h('div', 't-fold-body');
         ADV_DEFS.filter(d => d.group === g).forEach(def => {
@@ -308,7 +355,7 @@ function buildAdvanced() {
             });
             body.appendChild(makeFold('更多（滤波包络）', moreBody, '更多'));
         }
-        advancedBox.appendChild(makeFold(g, body, g));
+        advancedBox.appendChild(makeFold(groupTitles[g] || g, body, g));
     });
 }
 
@@ -418,6 +465,15 @@ function refreshVisibility() {
         const row = c ? c.range.closest('.t-row') : null;
         if (row) row.style.display = def.engines.includes(eng) ? '' : 'none';
     });
+    // 高级：整组（含"更多"子折叠）在没有任何可见行时隐藏，
+    // 避免旧引擎出现空的"LFO 调制"折叠、或非 mono/wave 出现空的"滤波包络"折叠。
+    if (advancedBox) {
+        advancedBox.querySelectorAll('.t-fold').forEach(fold => {
+            const hasVisibleRow = Array.from(fold.querySelectorAll('.adv-row'))
+                .some(r => r.style.display !== 'none');
+            fold.style.display = hasVisibleRow ? '' : 'none';
+        });
+    }
 }
 
 // 把当前控件值同步到界面（切换预设 / 模式 / 初始化时）

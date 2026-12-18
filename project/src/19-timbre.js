@@ -1,13 +1,16 @@
-// ========== 音色预设模块 v2（多引擎 + 参数驱动 + 本地预设 + 回放切换） ==========
-// 数据层：v2 格式 / 范围 / 11 个内置预设 / 校验清洗 / v1 迁移。
-// 引擎接线：本步信号链仍只建 Tone.Synth（synth 引擎），mono/fm/pluck 在第二步接入；
-// sampler 只在格式里预留名称，导入遇到 sampler 直接拒绝。
-const PRESET_FORMAT_VERSION = 2;
+// ========== 音色预设模块 v3（多引擎 + 波表引擎 + 参数驱动 + 本地预设 + 回放切换） ==========
+// 数据层：v3 格式 / 范围 / 内置预设 / 校验清洗 / v1·v2 自动迁移。
+// 引擎：synth/mono/fm/pluck 为旧引擎（保留，旧作品听感不变）；wave 为 Serum-lite 波表引擎
+// （实现见 25-wavetable.js）；sampler 只在格式里预留名称，导入遇到直接拒绝。
+const PRESET_FORMAT_VERSION = 3;
 
 // ---------- 引擎与枚举 ----------
-const ENGINE_TYPES = ['synth', 'mono', 'fm', 'pluck', 'sampler'];
+const ENGINE_TYPES = ['synth', 'mono', 'fm', 'pluck', 'wave', 'sampler'];
 const WAVE_TYPES = ['sine', 'triangle', 'sawtooth', 'square'];
 const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass'];
+const WT_TABLES = ['soft', 'classic', 'digital'];           // 波表组：柔亮/经典/数字
+const WT_SUB_SHAPES = ['sine', 'triangle', 'square'];       // 低音波形
+const LFO_TARGETS = ['off', 'cutoff', 'pitch', 'volume', 'morph'];
 
 // ---------- 参数范围（最终确认值） ----------
 const PRESET_LIMITS = {
@@ -30,12 +33,30 @@ const PRESET_LIMITS = {
     filt: {
         cutoff: [200, 12000],
         q: [0.1, 12],
+        amt: [-4, 4],             // 滤波包络深度（八度，双极性，wave 引擎用）
         fAttack: [0.001, 0.5],
         fDecay: [0.01, 2],
         fSustain: [0, 1],
         fRelease: [0.01, 2],
         fBase: [80, 2000],
         fOctaves: [1, 7]
+    },
+    // wave 波表引擎：双振 / 低音 / LFO
+    wtOsc: {
+        morph: [0, 1],            // 变形位置（相邻两帧渐变）
+        layers: [1, 5],           // 叠加层数（整数）
+        spread: [0, 60],          // 散开失谐（音分）
+        width: [0, 1],            // 立体声宽度
+        level: [0, 1],            // 本振音量
+        oct: [-2, 1]              // 本振八度
+    },
+    wtSub: {
+        level: [0, 1],
+        oct: [-2, 0]
+    },
+    wtLfo: {
+        rate: [0.05, 20],         // LFO 速率 Hz
+        depth: [0, 1]             // LFO 深度
     },
     fx: {
         delayTime: [0.05, 0.75],
@@ -82,9 +103,18 @@ function deepFreeze(obj) {
 }
 
 // ---------- 默认预设（三角波，听感对齐改造前） ----------
+function makeDefaultWaveBlock() {
+    return {
+        oscA: { table: 'classic', morph: 0.25, layers: 3, spread: 18, width: 0.55, level: 0.8, oct: 0 },
+        oscB: { table: 'soft', morph: 0.1, layers: 2, spread: 12, width: 0.35, level: 0.5, oct: 0 },
+        sub: { on: 0, shape: 'sine', oct: -1, level: 0.5 },
+        lfo: { rate: 5, depth: 0, target: 'off' }
+    };
+}
+
 function makeDefaultPreset() {
     return {
-        presetFormatVersion: 2,
+        presetFormatVersion: 3,
         engine: 'synth',
         id: 'builtin-triangle',
         name: '默认三角波',
@@ -97,7 +127,7 @@ function makeDefaultPreset() {
         },
         env: { attack: 0.08, decay: 0.3, sustain: 0.6, release: CONFIG.gesture.noteFadeOutMs / 1000 },
         filt: {
-            type: 'lowpass', cutoff: 10000, q: 1,
+            type: 'lowpass', cutoff: 10000, q: 1, amt: 2,
             fAttack: 0.01, fDecay: 0.2, fSustain: 0.5, fRelease: 0.5, fBase: 200, fOctaves: 3
         },
         fx: {
@@ -106,14 +136,90 @@ function makeDefaultPreset() {
             distortion: 0, distortionWet: 0,
             reverbSize: 0.5, reverbWet: 0.2
         },
+        // wave 引擎专用参数；旧引擎忽略此块，保留以便在引擎间切换不丢设置
+        wave: makeDefaultWaveBlock(),
         volume: -14,
         octaveShift: 0
     };
 }
 const DEFAULT_PRESET = deepFreeze(makeDefaultPreset());
 
-// ---------- 内置预设（7 个，每个一个明确角色） ----------
-const BUILT_IN_PRESETS = deepFreeze([
+// ---------- 现代波表预设构造（v3 wave，8 个） ----------
+// 以默认结构为底，只覆盖给出的分组；wave 内 oscA/oscB/sub/lfo 为二级合并。
+function makeWavePreset(id, name, cfg) {
+    const p = makeDefaultPreset();
+    p.presetFormatVersion = 3;
+    p.engine = 'wave';
+    p.id = id;
+    p.name = name;
+    p.builtIn = true;
+    cfg = cfg || {};
+    if (cfg.env) Object.assign(p.env, cfg.env);
+    if (cfg.filt) Object.assign(p.filt, cfg.filt);
+    if (cfg.fx) Object.assign(p.fx, cfg.fx);
+    if (cfg.wave) {
+        ['oscA', 'oscB', 'sub', 'lfo'].forEach(function (k) {
+            if (cfg.wave[k]) Object.assign(p.wave[k], cfg.wave[k]);
+        });
+    }
+    if (cfg.volume !== undefined) p.volume = cfg.volume;
+    if (cfg.octaveShift !== undefined) p.octaveShift = cfg.octaveShift;
+    return p;
+}
+
+// 精简后保留 4 个与经典引擎差异明显、听感现代的波表预设；
+// 已移除与旧“拨弦/电钢琴”重复的拨弦合成、电钢波表，以及偏复古芯片感的超锯主音、复古方波。
+const MODERN_WAVE_PRESETS = [
+    // 1. 和弦拨：快衰减拨弦感，明亮数字波表 + 短延时
+    makeWavePreset('wave-chord-pluck', '和弦拨', {
+        env: { attack: 0.005, decay: 0.25, sustain: 0.2, release: 0.18 },
+        filt: { cutoff: 5200, q: 1.2, amt: 2.5, fAttack: 0.005, fDecay: 0.22, fSustain: 0.2, fRelease: 0.18 },
+        fx: { delayTime: 0.28, delayFeedback: 0.3, delayWet: 0.18, reverbSize: 0.55, reverbWet: 0.28 },
+        wave: {
+            oscA: { table: 'digital', morph: 0.35, layers: 3, spread: 14, width: 0.5, level: 0.8 },
+            oscB: { table: 'classic', morph: 0.1, layers: 2, spread: 10, width: 0.3, level: 0.4 }
+        },
+        volume: -13
+    }),
+    // 2. 亚低贝斯：低音正弦层为主，低截止高共振，短释放
+    makeWavePreset('wave-sub-bass', '亚低贝斯', {
+        env: { attack: 0.005, decay: 0.18, sustain: 0.5, release: 0.08 },
+        filt: { cutoff: 700, q: 5, amt: 1.5, fAttack: 0.005, fDecay: 0.15, fSustain: 0.4, fRelease: 0.1 },
+        fx: { delayWet: 0, chorusWet: 0, reverbWet: 0.05 },
+        wave: {
+            oscA: { table: 'soft', morph: 0, layers: 1, spread: 0, width: 0, level: 0.5, oct: -1 },
+            oscB: { level: 0 },
+            sub: { on: 1, shape: 'sine', oct: -1, level: 0.85 }
+        },
+        volume: -11
+    }),
+    // 3. 暖铺底：慢起音长释放，大混响与合唱
+    makeWavePreset('wave-warm-pad', '暖铺底', {
+        env: { attack: 0.35, decay: 0.5, sustain: 0.85, release: 0.45 },
+        filt: { cutoff: 2600, q: 0.8, amt: 1, fAttack: 0.3, fDecay: 0.4, fSustain: 0.7, fRelease: 0.4 },
+        fx: { delayWet: 0, chorusFreq: 0.8, chorusDepth: 0.8, chorusWet: 0.4, reverbSize: 0.85, reverbWet: 0.45 },
+        wave: {
+            oscA: { table: 'soft', morph: 0.7, layers: 4, spread: 22, width: 0.7, level: 0.8 },
+            oscB: { table: 'classic', morph: 0.3, layers: 3, spread: 16, width: 0.5, level: 0.5 }
+        },
+        volume: -16
+    }),
+    // 4. 空灵铃：高变形数字帧 + 长释放，LFO 缓慢调制变形
+    makeWavePreset('wave-ethereal-bell', '空灵铃', {
+        env: { attack: 0.01, decay: 0.6, sustain: 0.2, release: 0.5 },
+        filt: { cutoff: 8000, q: 1.5, amt: 3, fAttack: 0.01, fDecay: 0.5, fSustain: 0.2, fRelease: 0.4 },
+        fx: { delayTime: 0.4, delayFeedback: 0.45, delayWet: 0.3, reverbSize: 0.9, reverbWet: 0.5 },
+        wave: {
+            oscA: { table: 'digital', morph: 0.9, layers: 2, spread: 14, width: 0.4, level: 0.8 },
+            oscB: { table: 'soft', morph: 0.8, layers: 2, spread: 10, width: 0.35, level: 0.4 },
+            lfo: { rate: 0.4, depth: 0.25, target: 'morph' }
+        },
+        volume: -15
+    })
+];
+
+// ---------- 内置预设（经典 7 个 + 现代波表 8 个） ----------
+const CLASSIC_PRESETS = [
     DEFAULT_PRESET,   // 1. 默认三角波（基准 + 旧作品兼容）
 
     // 2. 电音主音（mono）：明亮、有厚度，最能体现合成器电音感
@@ -170,7 +276,9 @@ const BUILT_IN_PRESETS = deepFreeze([
         fx: { delayTime: 0.25, delayFeedback: 0.3, delayWet: 0, chorusFreq: 1.5, chorusDepth: 0.7, chorusWet: 0, distortion: 0, distortionWet: 0, reverbSize: 0.5, reverbWet: 0.2 },
         volume: -12, octaveShift: 0
     }
-]);
+];
+
+const BUILT_IN_PRESETS = deepFreeze(CLASSIC_PRESETS.concat(MODERN_WAVE_PRESETS));
 
 // ---------- v1 迁移：旧结构平移到 v2（engine 固定 synth） ----------
 function migrateV1(raw) {
@@ -198,13 +306,50 @@ function migrateV1(raw) {
     return base;
 }
 
+// ---------- wave 波表参数校验 ----------
+function sanitizeWtOsc(o, d) {
+    o = o || {};
+    const L = PRESET_LIMITS.wtOsc;
+    return {
+        table: clampEnum(o.table, WT_TABLES, d.table),
+        morph: clampNum(o.morph, L.morph[0], L.morph[1], d.morph),
+        layers: clampInt(o.layers, L.layers[0], L.layers[1], d.layers),
+        spread: clampNum(o.spread, L.spread[0], L.spread[1], d.spread),
+        width: clampNum(o.width, L.width[0], L.width[1], d.width),
+        level: clampNum(o.level, L.level[0], L.level[1], d.level),
+        oct: clampInt(o.oct, L.oct[0], L.oct[1], d.oct)
+    };
+}
+
+function sanitizeWave(w, d) {
+    w = w || {};
+    const sub = w.sub || {};
+    const lfo = w.lfo || {};
+    return {
+        oscA: sanitizeWtOsc(w.oscA, d.oscA),
+        oscB: sanitizeWtOsc(w.oscB, d.oscB),
+        sub: {
+            on: sub.on === 1 || sub.on === true ? 1 : 0,
+            shape: clampEnum(sub.shape, WT_SUB_SHAPES, d.sub.shape),
+            oct: clampInt(sub.oct, PRESET_LIMITS.wtSub.oct[0], PRESET_LIMITS.wtSub.oct[1], d.sub.oct),
+            level: clampNum(sub.level, PRESET_LIMITS.wtSub.level[0], PRESET_LIMITS.wtSub.level[1], d.sub.level)
+        },
+        lfo: {
+            rate: clampNum(lfo.rate, PRESET_LIMITS.wtLfo.rate[0], PRESET_LIMITS.wtLfo.rate[1], d.lfo.rate),
+            depth: clampNum(lfo.depth, PRESET_LIMITS.wtLfo.depth[0], PRESET_LIMITS.wtLfo.depth[1], d.lfo.depth),
+            target: clampEnum(lfo.target, LFO_TARGETS, d.lfo.target)
+        }
+    };
+}
+
 // ---------- 校验 / 规范化 ----------
-// 顶层非对象拒绝；sampler 拒绝；v1 自动迁移；越界限制；未知字段忽略；名称截断。
+// 顶层非对象拒绝；sampler 拒绝；v1/v2 自动迁移补全；越界限制；未知字段忽略；名称截断。
 function sanitizePreset(raw) {
     if (!raw || typeof raw !== 'object') {
         throw new Error('不是有效的音色预设对象');
     }
-    const src = (raw.presetFormatVersion === 2) ? raw : migrateV1(raw);
+    const ver = Number(raw.presetFormatVersion);
+    const src = (ver === 2 || ver === 3) ? raw : migrateV1(raw);
 
     const engine = clampEnum(src.engine, ENGINE_TYPES, 'synth');
     if (engine === 'sampler') {
@@ -219,7 +364,7 @@ function sanitizePreset(raw) {
     const fx = src.fx || {};
 
     return {
-        presetFormatVersion: 2,
+        presetFormatVersion: 3,
         engine: engine,
         id: (typeof src.id === 'string' && src.id) ? src.id : genPresetId(),
         name: (typeof src.name === 'string' && src.name)
@@ -245,6 +390,7 @@ function sanitizePreset(raw) {
             type: clampEnum(fi.type, FILTER_TYPES, d.filt.type),
             cutoff: clampNum(fi.cutoff, L.filt.cutoff[0], L.filt.cutoff[1], d.filt.cutoff),
             q: clampNum(fi.q, L.filt.q[0], L.filt.q[1], d.filt.q),
+            amt: clampNum(fi.amt, L.filt.amt[0], L.filt.amt[1], d.filt.amt),
             fAttack: clampNum(fi.fAttack, L.filt.fAttack[0], L.filt.fAttack[1], d.filt.fAttack),
             fDecay: clampNum(fi.fDecay, L.filt.fDecay[0], L.filt.fDecay[1], d.filt.fDecay),
             fSustain: clampNum(fi.fSustain, L.filt.fSustain[0], L.filt.fSustain[1], d.filt.fSustain),
@@ -264,6 +410,7 @@ function sanitizePreset(raw) {
             reverbSize: clampNum(fx.reverbSize, L.fx.reverbSize[0], L.fx.reverbSize[1], d.fx.reverbSize),
             reverbWet: clampNum(fx.reverbWet, L.fx.reverbWet[0], L.fx.reverbWet[1], d.fx.reverbWet)
         },
+        wave: sanitizeWave(src.wave, d.wave),
         volume: clampNum(src.volume, L.volume[0], L.volume[1], d.volume),
         octaveShift: clampInt(src.octaveShift, L.octaveShift[0], L.octaveShift[1], d.octaveShift)
     };
@@ -308,7 +455,10 @@ function createEngine(p) {
         sustain: p.env.sustain, release: p.env.release
     };
     let eng;
-    if (p.engine === 'mono') {
+    if (p.engine === 'wave') {
+        // 波表引擎自带滤波/音量包络，输出仍接入统一 voiceGain 与限幅器
+        eng = window.WaveSynth.create(p);
+    } else if (p.engine === 'mono') {
         eng = new Tone.MonoSynth({
             oscillator: { type: 'fat' + p.osc.wave, count: p.osc.layers, spread: p.osc.spread },
             envelope: adsr,
@@ -414,7 +564,9 @@ function makeVoice() {
     return {
         triggerAttack(note, time) {
             const n = shiftNoteName(note);
-            if (audioChain.engineName === 'pluck') openVoiceGain(time);
+            // 每次起音都恢复共享 voiceGain：pluck 握拳淡出会把它降到 0，
+            // 若不恢复，切到 wave/mono 等引擎或下一个音会整体无声。
+            openVoiceGain(time);
             audioChain.engine.triggerAttack(n, time);
         },
         triggerRelease(time) {
@@ -426,9 +578,10 @@ function makeVoice() {
         },
         triggerAttackRelease(note, duration, time) {
             const n = shiftNoteName(note);
+            // 同样先恢复可能被上一次 pluck 淡出到 0 的共享增益。
+            openVoiceGain(time);
             if (audioChain.engineName === 'pluck') {
                 // PluckSynth 无可靠 release：打开增益起音，再按短音时长安排淡出。
-                openVoiceGain(time);
                 audioChain.engine.triggerAttack(n, time);
                 const t = toSec(time);
                 const dur = Number(Tone.Time(duration).toSeconds());
@@ -453,7 +606,10 @@ function applyPreset(preset) {
         sustain: p.env.sustain, release: p.env.release
     };
 
-    if (p.engine === 'mono') {
+    if (p.engine === 'wave') {
+        // 波表引擎内部自行处理双振/低音/LFO/滤波包络/音量包络
+        eng.set(p);
+    } else if (p.engine === 'mono') {
         eng.set({
             oscillator: { type: 'fat' + p.osc.wave, count: p.osc.layers, spread: p.osc.spread },
             envelope: adsr,
@@ -481,8 +637,13 @@ function applyPreset(preset) {
     }
     eng.volume.value = p.volume;
 
-    // 共用滤波器
-    audioChain.filter.set({ type: p.filt.type, frequency: p.filt.cutoff, Q: p.filt.q });
+    // 共用滤波器：wave 引擎自带滤波与包络，这里把外部分频点完全打开，避免双重滤波；
+    // 其余旧引擎沿用共用静态滤波（mono 内部滤波包络维持原状）。
+    if (p.engine === 'wave') {
+        audioChain.filter.set({ type: 'lowpass', frequency: 18000, Q: 0.7 });
+    } else {
+        audioChain.filter.set({ type: p.filt.type, frequency: p.filt.cutoff, Q: p.filt.q });
+    }
 
     // 效果参数与发送量
     audioChain.delay.set({ delayTime: p.fx.delayTime, feedback: p.fx.delayFeedback });
