@@ -77,5 +77,18 @@ const CONFIG = {
         trackingConfidence: 0.6,   // 跟踪置信度：调大跟踪更稳但可能丢手，调小更不容易丢
         // 警告红字延迟
         warningDelayMs: 700        // 无效姿势持续多少毫秒才弹红字：调大更不容易在弹奏过渡时闪红字
+    },
+
+    // ----- 节奏游戏判定/计分参数（节奏挑战子模式使用，不影响分步练习） -----
+    rhythm: {
+        // 新手宽松值（初版曾为 80/150ms）：摄像头确认帧 + 握拳复位链路延迟较大，
+        // 实测偏难后放宽；后续若识别延迟改善或增加难度，可再调小。
+        perfectMs: 120,            // |输入与目标时间差| ≤ 此值且音高正确 = Perfect
+        goodMs: 220,               // ≤ 此值 = Good；超过该晚窗口仍未击中由系统判 Miss
+        inputOffsetMs: 0,          // 输入时间校准（毫秒）：整体判定偏晚时调大做固定提前补偿；默认 0
+        scorePerfect: 1000,        // 单个 Perfect 分数
+        scoreGood: 600,            // 单个 Good 分数
+        accuracyGoodWeight: 0.5,   // 准确率中 Good 的权重（Perfect=1，Miss=0）
+        octaveCheck: true          // 是否校验空格音区与谱面八度（高音需切高音、中音需切回）
     }
 };

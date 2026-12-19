@@ -40,7 +40,8 @@
 - 许可证：MIT，Copyright © 2010-2023 three.js authors
 - 许可证文件：project/vendor/three/LICENSE
 
-## 字体（未本地化，仍在线加载）
+## 字体（拉丁子集已本地化）
 
-- Cormorant Garamond、Barlow Condensed 仍按现有方式通过 Google Fonts 在线加载，本次未下载到本地；两者均为 SIL Open Font License (OFL)。
-- 断网或字体加载失败时，页面会回退到系统字体（宋体 / 苹方 / 微软雅黑等），不影响文字显示。
+- Cormorant Garamond、Barlow Condensed 的拉丁 `woff2` 子集位于 `project/vendor/fonts/`，由 Google Fonts 提供；两者均为 SIL Open Font License (OFL)，许可证文件分别为 `CORMORANT-OFL.txt`、`BARLOW-OFL.txt`。
+- 中文字符未打包完整字库，继续使用 `tokens.css` 中的宋体 / 苹方 / 微软雅黑等系统字体回退。
+- 断网或本地字体加载失败时，页面回退到系统字体，不影响文字显示。

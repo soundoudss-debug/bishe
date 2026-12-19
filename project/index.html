@@ -4,15 +4,15 @@
     <meta charset="UTF-8">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%99%AA%3C/text%3E%3C/svg%3E">
     <title>手势音乐可视化 - 探索+学习 Demo</title>
-    <!-- 免费可商用字体：标题 Cormorant Garamond（OFL），窄体标签 Barlow Condensed（OFL） -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;500&family=Barlow+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- 拉丁字体已本地托管，中文使用系统字体回退；许可证见 vendor/fonts/ -->
+    <link rel="stylesheet" href="styles/fonts.css">
     <!-- 设计变量在前，主样式可引用变量 -->
     <link rel="stylesheet" href="styles/tokens.css">
     <link rel="stylesheet" href="styles/main.css">
     <!-- Visual Studio 多主题视觉面板（阶段二新增，不影响原有样式） -->
     <link rel="stylesheet" href="styles/visual.css">
+    <!-- 节奏游戏模式（学习页子模式，独立样式） -->
+    <link rel="stylesheet" href="styles/rhythm.css">
 </head>
 <body>
     <!-- 启动界面 -->
@@ -102,8 +102,90 @@
             <div id="gd-caption">Do-五指</div>
         </div>
 
+        <!-- 学习页内子模式切换：分步练习（旧） / 节奏挑战（新） -->
+        <div id="learn-subtabs" role="tablist" aria-label="学习子模式">
+            <button class="lsub active" data-learnsub="practice" type="button">分步练习</button>
+            <button class="lsub" data-learnsub="rhythm" type="button">节奏挑战</button>
+        </div>
+
+        <!-- 节奏游戏面板：HUD / 时间轴 / 手势提示 / 图例 / 结算 -->
+        <div id="rhythm-panel">
+            <div id="rhythm-hud">
+                <div class="rh-stat rh-score">
+                    <b id="rh-score">0</b><span>SCORE</span>
+                </div>
+                <div class="rh-stat rh-combo">
+                    <b id="rh-combo">0</b><span>COMBO</span>
+                </div>
+                <div class="rh-stat rh-counts">
+                    <span class="rh-p">P <b id="rh-perfect">0</b></span>
+                    <span class="rh-g">G <b id="rh-good">0</b></span>
+                    <span class="rh-m">M <b id="rh-miss">0</b></span>
+                    <span class="rh-acc" id="rh-acc">100.0%</span>
+                </div>
+            </div>
+
+            <div id="rhythm-progress"><i id="rh-progress-fill"></i></div>
+
+            <!-- 当前目标手势：音符到达判定线前持续提示 -->
+            <div id="rhythm-prompt">
+                <img id="rh-prompt-img" src="../assets/gesture-mi.png" alt="">
+                <div class="rh-prompt-text">
+                    <b id="rh-prompt-name">Mi</b>
+                    <span id="rh-prompt-gesture">单食指</span>
+                    <em id="rh-prompt-key">键盘 3</em>
+                </div>
+            </div>
+
+            <!-- 横向时间轴：音符从右向左移动，到达判定线时演奏 -->
+            <div id="rhythm-highway">
+                <div id="rh-beats"></div>
+                <div id="rh-judge-line"><span>判定线</span></div>
+                <div id="rh-notes"></div>
+            </div>
+
+            <div id="rhythm-flash"></div>
+            <div id="rhythm-countdown"></div>
+            <div id="rhythm-status"></div>
+
+            <!-- 七音键位/手势图例（JS 生成，高亮下一个目标） -->
+            <div id="rhythm-legend"></div>
+
+            <div id="rhythm-controls">
+                <span id="rhythm-chart-title"></span>
+                <button id="rhythm-play" class="lbtn primary" type="button">开始</button>
+                <button id="rhythm-pause" class="lbtn" type="button" disabled>暂停</button>
+                <button id="rhythm-restart" class="lbtn" type="button" disabled>重新开始</button>
+                <button id="rhythm-end" class="lbtn" type="button" disabled>结束</button>
+            </div>
+
+            <!-- 结算弹层 -->
+            <div id="rhythm-result" class="rh-result">
+                <div class="rh-result-card">
+                    <div class="rh-result-kicker">RESULT</div>
+                    <h2>演奏完成</h2>
+                    <div class="rh-result-score"><b id="rr-score">0</b><span>总分</span></div>
+                    <div class="rh-result-grid">
+                        <div class="rr-p"><b id="rr-perfect">0</b><span>PERFECT</span></div>
+                        <div class="rr-g"><b id="rr-good">0</b><span>GOOD</span></div>
+                        <div class="rr-m"><b id="rr-miss">0</b><span>MISS</span></div>
+                        <div><b id="rr-combo">0</b><span>MAX COMBO</span></div>
+                    </div>
+                    <div class="rh-result-acc">准确率 <b id="rr-acc">0%</b></div>
+                    <div class="rh-result-btns">
+                        <button id="rr-retry" class="lbtn primary" type="button">重新挑战</button>
+                        <button id="rr-back" class="lbtn" type="button">返回分步练习</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <!-- 学习模式面板 -->
         <div id="learn-panel">
+            <div id="song-picker">
+                <label for="song-select">曲目</label>
+                <select id="song-select" aria-label="选择学习曲目"></select>
+            </div>
             <div id="score-cards"></div>
             <div id="learn-status"></div>
             <div id="learn-btns">
@@ -184,6 +266,11 @@
     <script src="src/09-gesture-state.js"></script>
     <script src="src/10-carousel.js"></script>
     <script src="src/11-learn.js"></script>
+    <!-- 节奏游戏模式：谱面数据 → 节拍时钟 → 游戏总控（判定模块 M2 插入到总控之前） -->
+    <script src="src/26-rhythm-charts.js"></script>
+    <script src="src/27-rhythm-clock.js"></script>
+    <script src="src/28-rhythm-judge.js"></script>
+    <script src="src/29-rhythm-game.js"></script>
     <script src="src/18-works-store.js"></script>
     <script src="src/19-timbre.js"></script>
     <script src="src/25-wavetable.js"></script>

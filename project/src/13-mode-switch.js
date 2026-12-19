@@ -16,6 +16,13 @@ function applyMode(m, prev) {
     } else {
         learnState = 'idle';
         pulse = 0;
+        // 离开学习页时停掉节奏时钟与动画帧，避免 Transport 在后台继续跑。
+        // 兼容浏览器缓存的旧版 RhythmGame：只有 exit 存在时才调用，避免阻断模式切换。
+        if (window.RhythmGame && typeof RhythmGame.exit === 'function') {
+            RhythmGame.exit();
+        } else if (window.RhythmGame && typeof RhythmGame.deactivate === 'function') {
+            RhythmGame.deactivate(false);
+        }
     }
     // 离开创作模式：录制自动停止并保存片段，回放中止
     if (prev === 'create') {

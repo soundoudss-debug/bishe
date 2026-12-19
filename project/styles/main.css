@@ -222,8 +222,7 @@ input, select { font-family: inherit; }
 #pitch-state b { color: var(--ink); font-weight: 600; }
 #pitch-state.is-high { border-color: var(--accent); }
 #pitch-state.is-high b { color: var(--accent); }
-body.community-mode #pitch-state,
-body.learn-mode #pitch-state { display: none; }
+body.community-mode #pitch-state { display: none; }
 
 /* ---------- 无效手势提示 ---------- */
 #gesture-warning {
@@ -274,9 +273,22 @@ body.learn-mode #pitch-state { display: none; }
 /* ---------- 学习面板 ---------- */
 #learn-panel { display: none; }
 body.learn-mode #learn-panel { display: block; }
+#song-picker {
+    position: absolute; top: 21%; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: flex; align-items: center; gap: 8px;
+    font-family: var(--font-cond); font-size: 12px; letter-spacing: 0.08em;
+    color: var(--ink-60);
+}
+#song-select {
+    min-width: 150px; padding: 8px 12px; color: var(--ink);
+    border: var(--line) solid var(--control-border); border-radius: var(--radius);
+    background: var(--control-bg); outline: none;
+}
+#song-select option { background: #151518; color: var(--ink); }
 #score-cards {
-    position: absolute; top: 34%; left: 50%; transform: translateX(-50%);
-    display: flex; gap: 14px; z-index: 10;
+    position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 14px;
+    max-width: min(92vw, 980px); z-index: 10;
 }
 .score-card {
     width: 60px; height: 76px;
@@ -285,9 +297,27 @@ body.learn-mode #learn-panel { display: block; }
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
     transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
+#score-cards.compact { gap: 8px; row-gap: 10px; }
+#score-cards.compact .score-card { width: 44px; height: 58px; gap: 4px; }
+#score-cards.compact .score-card .num { font-size: 22px; }
+#score-cards.compact .oct-dots.high { top: -6px; }
+#score-cards.compact .oct-dots.low { bottom: -6px; }
+#score-cards.compact .oct-dots i { width: 3px; height: 3px; }
+#score-cards.compact .score-card .syl { font-size: 9px; }
 .score-card .num {
+    position: relative;
     font-family: var(--font-serif); font-weight: var(--fw-medium);
     font-size: 28px; line-height: 1; color: var(--ink);
+}
+.oct-dots {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 2px;
+}
+.oct-dots.high { top: -8px; }
+.oct-dots.low { bottom: -8px; }
+.oct-dots i {
+    width: 4px; height: 4px; border-radius: 50%;
+    background: currentColor;
 }
 .score-card .syl {
     font-family: var(--font-cond); font-size: 11px; letter-spacing: 0.1em; color: var(--ink-60);

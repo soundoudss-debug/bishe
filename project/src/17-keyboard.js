@@ -45,10 +45,9 @@ window.addEventListener('keydown', (e) => {
     // 非输入场景统一拦截：避免页面滚动，也避免焦点在按钮上时空格触发点击。
     e.preventDefault();
 
-    // 回放中不改变回放内容；学习模块保持原逻辑；长按不重复切换。
+    // 回放中不改变回放内容；学习模块允许空格切换；长按不重复切换。
     const playing = typeof playState !== 'undefined' && playState === 'playing';
-    const inLearn = typeof mode !== 'undefined' && mode === 'learn';
-    if (e.repeat || playing || inLearn || !window.PitchState) return;
+    if (e.repeat || playing || !window.PitchState) return;
 
     PitchState.toggle();
 }, true);

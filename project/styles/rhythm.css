@@ -1,0 +1,518 @@
+/* ============================================================
+   节奏游戏模式（第一阶段）——独立于分步练习样式
+   仅在 body.learn-mode.learn-rhythm 时显示，颜色全部引用 tokens.css。
+   ============================================================ */
+
+/* ---------- 学习页内“分步练习 / 节奏挑战”分段切换 ---------- */
+#learn-subtabs {
+    display: none;
+    position: absolute;
+    top: 92px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 12;
+    gap: 4px;
+    padding: 4px;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: rgba(10, 10, 12, 0.72);
+}
+body.learn-mode #learn-subtabs { display: inline-flex; }
+
+.lsub {
+    padding: 7px 18px;
+    border: var(--line) solid transparent;
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--ink-60);
+    font-family: var(--font-cond);
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease),
+                border-color var(--dur-fast) var(--ease),
+                background var(--dur-fast) var(--ease);
+}
+.lsub:hover { color: var(--ink); }
+.lsub.active {
+    color: var(--ink);
+    border-color: var(--accent);
+    background: rgba(var(--accent-rgb), 0.12);
+}
+
+/* ---------- 节奏面板容器 ---------- */
+#rhythm-panel {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;           /* 不挡背景；可交互子元素单独放开 */
+}
+body.learn-mode.learn-rhythm #rhythm-panel { display: block; }
+/* 节奏模式下彻底隐藏旧练习面板（选择器优先级高于 main.css 的 learn-panel 规则） */
+body.learn-mode.learn-rhythm #learn-panel { display: none; }
+
+/* ---------- 实时计分 HUD（M2，M3 可随时间轴调整位置） ---------- */
+#rhythm-hud {
+    position: absolute;
+    top: 132px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    z-index: 11;
+    padding: 10px 22px;
+    border: var(--line) solid var(--hairline);
+    border-radius: var(--radius);
+    background: rgba(10, 10, 12, 0.66);
+    pointer-events: none;
+}
+.rh-stat { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.rh-stat b {
+    font-family: var(--font-cond);
+    font-size: 26px;
+    font-weight: var(--fw-semibold);
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.rh-stat span {
+    font-family: var(--font-cond);
+    font-size: 10px;
+    letter-spacing: 0.22em;
+    color: var(--ink-40);
+}
+.rh-counts { flex-direction: row; gap: 14px; }
+.rh-counts span {
+    font-family: var(--font-cond);
+    font-size: 15px;
+    letter-spacing: 0.06em;
+    color: var(--ink-60);
+    font-variant-numeric: tabular-nums;
+}
+.rh-counts b { font-size: 17px; display: inline; }
+.rh-counts .rh-p b { color: var(--accent); }
+.rh-counts .rh-g b { color: #9fe0b8; }
+.rh-counts .rh-m b { color: #ff6b6b; }
+.rh-counts .rh-acc { color: var(--ink); min-width: 52px; text-align: right; }
+
+/* ---------- 判定大字反馈 ---------- */
+#rhythm-flash {
+    position: absolute;
+    top: 29%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.96);
+    z-index: 11;
+    font-family: var(--font-cond);
+    font-size: 40px;
+    font-weight: var(--fw-semibold);
+    letter-spacing: 0.18em;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s var(--ease), transform 0.12s var(--ease);
+}
+#rhythm-flash.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#rhythm-flash.perfect { color: var(--accent); text-shadow: 0 0 32px rgba(var(--accent-rgb), 0.7); }
+#rhythm-flash.good    { color: #9fe0b8; text-shadow: 0 0 24px rgba(120, 220, 160, 0.45); }
+#rhythm-flash.miss    { color: #ff6b6b; text-shadow: 0 0 24px rgba(255, 90, 90, 0.45); }
+#rhythm-flash.wrong   { color: #ffb36b; text-shadow: 0 0 24px rgba(255, 160, 90, 0.4); }
+
+/* ---------- 进度条 ---------- */
+#rhythm-progress {
+    position: absolute;
+    top: 198px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(560px, 64vw);
+    height: 2px;
+    background: var(--hairline);
+    z-index: 11;
+    pointer-events: none;
+}
+#rh-progress-fill {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--accent);
+    box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.8);
+}
+
+/* ---------- 当前目标手势提示（时间轴下方） ---------- */
+#rhythm-prompt {
+    position: absolute;
+    top: calc(38% + 124px);
+    left: 50%;
+    transform: translateX(-50%) translateY(6px);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 16px 8px 8px;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: rgba(10, 10, 12, 0.78);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+    pointer-events: none;
+    z-index: 11;
+    white-space: nowrap;
+}
+#rhythm-prompt.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* 空格音区与目标不符时的警示态 */
+#rhythm-prompt.oct-wrong {
+    border-color: #ffb36b;
+    box-shadow: 0 0 22px rgba(255, 160, 90, 0.28);
+}
+#rhythm-prompt.oct-wrong .rh-prompt-text em { color: #ffb36b; }
+#rhythm-prompt img {
+    width: 46px; height: 46px;
+    object-fit: cover;
+    border: var(--line) solid var(--hairline-strong);
+    border-radius: var(--radius);
+}
+.rh-prompt-text { display: flex; flex-direction: column; gap: 1px; }
+.rh-prompt-text b {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    line-height: 1.1;
+    color: var(--ink);
+}
+.rh-prompt-text span {
+    font-family: var(--font-cond);
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: var(--ink-60);
+}
+.rh-prompt-text em {
+    font-style: normal;
+    font-family: var(--font-cond);
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: var(--accent);
+}
+
+/* ---------- 横向时间轴 ---------- */
+#rhythm-highway {
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    top: 38%;
+    height: 112px;
+    overflow: hidden;
+    border-top: var(--line) solid var(--hairline);
+    border-bottom: var(--line) solid var(--hairline);
+    background: linear-gradient(90deg,
+        rgba(var(--accent-rgb), 0.08), transparent 32%);
+    z-index: 9;
+    pointer-events: none;
+}
+#rh-beats, #rh-notes { position: absolute; inset: 0; }
+#rh-beats i {
+    position: absolute;
+    top: 10px;
+    bottom: 10px;
+    width: 1px;
+    background: var(--hairline);
+}
+#rh-beats i.down { background: var(--hairline-strong); }
+
+#rh-judge-line {
+    position: absolute;
+    left: 26%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.75);
+}
+#rh-judge-line span {
+    position: absolute;
+    top: -20px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-cond);
+    font-size: 10px;
+    letter-spacing: 0.24em;
+    color: var(--accent);
+    white-space: nowrap;
+}
+/* 下一音进入判定窗口时的呼吸高亮（JS 切换 .is-hot） */
+#rhythm-highway.is-hot #rh-judge-line {
+    animation: rh-judge-hot 0.42s ease-in-out infinite alternate;
+}
+@keyframes rh-judge-hot {
+    from { box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45); }
+    to   { box-shadow: 0 0 30px rgba(var(--accent-rgb), 0.95); }
+}
+
+.rh-note {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 56px;
+    height: 76px;
+    margin-left: -28px;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: var(--line) solid var(--control-border);
+    border-radius: var(--radius);
+    background: rgba(14, 14, 17, 0.92);
+    will-change: transform;
+    --s: 1;
+    transform: translate3d(0, -50%, 0) scale(var(--s));
+    transition: box-shadow 0.12s var(--ease), opacity 0.18s var(--ease);
+}
+.rh-note.is-next {
+    --s: 1.1;
+    background: rgba(20, 22, 28, 0.96);
+}
+.rh-note .rh-jp {
+    position: relative;
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: var(--fw-medium);
+    line-height: 1;
+}
+.rh-note .rh-dot {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.rh-note .rh-dot.high { top: -7px; }
+.rh-note .rh-dot.low { bottom: -7px; }
+.rh-note .rh-nm {
+    font-family: var(--font-cond);
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--ink-60);
+}
+.rh-note kbd {
+    font-family: var(--font-cond);
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 6px;
+    border: var(--line) solid var(--hairline-strong);
+    border-radius: var(--radius);
+    color: var(--ink-60);
+    background: rgba(255, 255, 255, 0.04);
+}
+.rh-note.is-hit { opacity: 0.3; }
+.rh-note.is-miss {
+    opacity: 0.28;
+    border-color: rgba(255, 107, 107, 0.8) !important;
+    box-shadow: 0 0 18px rgba(255, 90, 90, 0.35) !important;
+}
+
+/* ---------- 底部七音图例 ---------- */
+#rhythm-legend {
+    position: absolute;
+    bottom: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 11;
+    pointer-events: none;
+}
+.rh-key {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border: var(--line) solid var(--hairline);
+    border-radius: var(--radius);
+    background: rgba(10, 10, 12, 0.62);
+    opacity: 0.5;
+    transition: opacity var(--dur-fast) var(--ease),
+                border-color var(--dur-fast) var(--ease),
+                box-shadow var(--dur-fast) var(--ease);
+}
+.rh-key img {
+    width: 22px; height: 22px;
+    object-fit: cover;
+    border-radius: var(--radius);
+}
+.rh-key kbd {
+    font-family: var(--font-cond);
+    font-size: 11px;
+    color: var(--accent);
+    border: var(--line) solid var(--hairline-strong);
+    border-radius: var(--radius);
+    padding: 1px 5px;
+}
+.rh-key b {
+    font-family: var(--font-cond);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--ink);
+}
+.rh-key em {
+    font-style: normal;
+    font-family: var(--font-cond);
+    font-size: 10px;
+    color: var(--ink-40);
+    letter-spacing: 0.04em;
+}
+.rh-key.is-next {
+    opacity: 1;
+    border-color: var(--accent);
+    box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.28);
+}
+@media (max-width: 1180px) {
+    .rh-key em { display: none; }
+}
+
+/* ---------- 结算弹层 ---------- */
+.rh-result {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(6, 6, 8, 0.72);
+    backdrop-filter: blur(3px);
+    pointer-events: auto;
+}
+.rh-result.show { display: flex; }
+.rh-result-card {
+    width: min(440px, 86vw);
+    padding: 34px 36px 30px;
+    border: var(--line) solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--panel-bg);
+    box-shadow: 0 0 60px rgba(var(--accent-rgb), 0.18);
+    text-align: center;
+}
+.rh-result-kicker {
+    font-family: var(--font-cond);
+    font-size: 11px;
+    letter-spacing: 0.34em;
+    color: var(--accent);
+}
+.rh-result-card h2 {
+    margin: 8px 0 18px;
+    font-family: var(--font-serif);
+    font-weight: var(--fw-medium);
+    font-size: 30px;
+    color: var(--ink);
+}
+.rh-result-score b {
+    display: block;
+    font-family: var(--font-cond);
+    font-size: 58px;
+    line-height: 1;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 34px rgba(var(--accent-rgb), 0.45);
+}
+.rh-result-score span {
+    font-family: var(--font-cond);
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    color: var(--ink-40);
+}
+.rh-result-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin: 24px 0 14px;
+}
+.rh-result-grid div {
+    padding: 10px 4px;
+    border: var(--line) solid var(--hairline);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.rh-result-grid b {
+    font-family: var(--font-cond);
+    font-size: 24px;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+}
+.rh-result-grid span {
+    font-family: var(--font-cond);
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    color: var(--ink-40);
+}
+.rh-result-grid .rr-p b { color: var(--accent); }
+.rh-result-grid .rr-g b { color: #9fe0b8; }
+.rh-result-grid .rr-m b { color: #ff6b6b; }
+.rh-result-acc {
+    font-family: var(--font-cond);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    color: var(--ink-60);
+}
+.rh-result-acc b { color: var(--ink); font-size: 18px; }
+.rh-result-btns {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 24px;
+}
+
+/* ---------- 倒数 / 拍点读数 ---------- */
+#rhythm-countdown {
+    position: absolute;
+    top: 34%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: var(--font-serif);
+    font-size: clamp(72px, 10vw, 120px);
+    line-height: 1;
+    color: var(--accent);
+    text-shadow: 0 0 40px rgba(var(--accent-rgb), 0.55);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+    pointer-events: none;
+}
+#rhythm-countdown.show { opacity: 1; }
+
+#rhythm-status {
+    position: absolute;
+    top: 68%;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(80vw, 720px);
+    text-align: center;
+    font-size: 15px;
+    letter-spacing: 0.08em;
+    color: var(--ink-60);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+/* ---------- 底部控制条 ---------- */
+#rhythm-controls {
+    position: absolute;
+    bottom: 22px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    z-index: 11;
+    pointer-events: auto;
+}
+#rhythm-chart-title {
+    margin-right: 8px;
+    font-family: var(--font-cond);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--ink-40);
+    white-space: nowrap;
+}
+#rhythm-controls .lbtn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}

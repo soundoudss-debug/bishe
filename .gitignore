@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+build/
+# 前端依赖已本地化到 vendor，其中第三方库自带的 build 目录不能被通用规则误伤。
+!project/vendor/**/build/
+!project/vendor/**/build/**
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment variables and local configuration
+.env
+.env.*
+!.env.example
+
+# Editor and IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Cache and temporary files
+.cache/
+.temp/
+.tmp/
+coverage/
+
+# Local development files
+*.local
